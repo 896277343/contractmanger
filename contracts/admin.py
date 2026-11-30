@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .forms import ContractAdminForm, LineItemAdminForm, MaterialAdminForm, OutboundItemAdminForm, ReceiptAdminForm
+from .forms import ContractAdminForm, LineItemAdminForm, MaterialAdminForm, OutboundItemAdminForm, ReceiptAdminForm, ShipmentAdminForm
 from .models import AuditEvent, Contract, LineItem, Material, OAFlow, OutboundItem, Receipt, Shipment
 
 
@@ -37,6 +37,7 @@ class OutboundInline(admin.TabularInline):
 
 class ShipmentInline(admin.TabularInline):
     model = Shipment
+    form = ShipmentAdminForm
     extra = 0
 
 

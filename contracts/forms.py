@@ -4,7 +4,7 @@ from django.templatetags.static import static
 from calendar import monthrange
 from datetime import date
 
-from .models import Contract, LineItem, Material, OutboundItem, Receipt
+from .models import Contract, LineItem, Material, OutboundItem, Receipt, Shipment
 from .geography import COUNTRIES, find_country
 
 
@@ -108,7 +108,7 @@ class LineItemAdminForm(forms.ModelForm):
     class Meta:
         model = LineItem
         fields = "__all__"
-        widgets = {"notes": forms.Textarea(attrs={"rows": 2, "cols": 20, "style": "width:160px;max-width:160px;box-sizing:border-box"})}
+        widgets = {"notes": forms.Textarea(attrs={"rows": 1, "cols": 20, "style": "width:150px;max-width:150px;box-sizing:border-box"})}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -135,6 +135,7 @@ class OutboundItemAdminForm(forms.ModelForm):
     class Meta:
         model = OutboundItem
         fields = "__all__"
+        widgets = {"notes": forms.Textarea(attrs={"rows": 1, "cols": 20, "style": "width:150px;max-width:150px;box-sizing:border-box"})}
 
     def clean_position(self):
         return self.cleaned_data["position"] or self.instance.position or 1
@@ -144,8 +145,16 @@ class ReceiptAdminForm(forms.ModelForm):
     class Meta:
         model = Receipt
         fields = "__all__"
+        widgets = {"notes": forms.Textarea(attrs={"rows": 1, "cols": 20, "style": "width:150px;max-width:150px;box-sizing:border-box"})}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["currency"] = choice_field(Receipt._meta.get_field("currency"), OPTIONS["currency"], getattr(self.instance, "currency", ""))
         self.fields["currency"].required = False
+
+
+class ShipmentAdminForm(forms.ModelForm):
+    class Meta:
+        model = Shipment
+        fields = "__all__"
+        widgets = {"notes": forms.Textarea(attrs={"rows": 1, "cols": 20, "style": "width:150px;max-width:150px;box-sizing:border-box"})}

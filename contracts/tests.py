@@ -20,7 +20,7 @@ from types import SimpleNamespace
 from openpyxl import load_workbook
 from .models import AuditEvent, Contract, LineItem, Material, OAFlow, OutboundItem, Receipt, Shipment
 from .admin import ContractAdmin
-from .forms import ContractAdminForm, LineItemAdminForm, MaterialAdminForm, OutboundItemAdminForm, ReceiptAdminForm, three_months_after
+from .forms import ContractAdminForm, LineItemAdminForm, MaterialAdminForm, OutboundItemAdminForm, ReceiptAdminForm, ShipmentAdminForm, three_months_after
 from .currency import conversion
 from .parser import parse_oa
 from .excel_import import flow_numbers, parse_workbook
@@ -93,7 +93,10 @@ class WorkbookFieldTests(TestCase):
         self.assertNotIn("自行开发", [value for value, _ in form.fields["customer_category"].choices])
         legacy = ContractAdminForm(instance=Contract(customer_category="自行开发"))
         self.assertNotIn("自行开发", [value for value, _ in legacy.fields["customer_category"].choices])
-        self.assertIn("width:160px", str(LineItemAdminForm()["notes"]))
+        for form_class in (LineItemAdminForm, OutboundItemAdminForm, ShipmentAdminForm, ReceiptAdminForm):
+            widget = form_class().fields["notes"].widget
+            self.assertEqual(widget.attrs["rows"], 1)
+            self.assertIn("width:150px", widget.attrs["style"])
         material = MaterialAdminForm()
         self.assertIn("width:160px", str(material["technical_parameters"]))
         self.assertIn("width:160px", str(material["supply_requirement"]))
