@@ -111,6 +111,17 @@ class WorkbookFieldTests(TestCase):
         self.assertEqual(ContractAdminForm().fields["notes"].widget.attrs["rows"], 1)
         self.assertNotIn('name="items-0-oa_source_sha256"', page)
 
+    def test_invoice_options_and_compact_details(self):
+        form = ContractAdminForm(instance=Contract(invoice_type="历史发票类型"))
+        choices = dict(form.fields["invoice_type"].choices)
+        self.assertIn("增值税专票", choices)
+        self.assertIn("增值税普票", choices)
+        self.assertIn("历史发票类型", choices)
+        self.assertEqual(form.fields["progress_detail"].widget.attrs["rows"], 1)
+        self.assertIn("不参与", form.fields["notes"].help_text)
+        main_fields = ContractAdmin.fieldsets[0][1]["fields"]
+        self.assertEqual(main_fields[main_fields.index("freight") + 1], "exchange_rate")
+
     def test_country_pinyin_normalizes_to_english_name(self):
         form = ContractAdminForm(instance=Contract())
         for input_value in ("taiguo", "TH", "泰国"):

@@ -47,7 +47,11 @@ class ContractAdminForm(forms.ModelForm):
         model = Contract
         fields = "__all__"
         exclude = ("status",)
-        widgets = {"country": CountryCodeInput, "notes": forms.Textarea(attrs={"rows": 1, "style": "min-height:34px;max-width:560px;width:100%;box-sizing:border-box"})}
+        widgets = {
+            "country": CountryCodeInput,
+            "notes": forms.Textarea(attrs={"rows": 1, "style": "min-height:34px;max-width:560px;width:100%;box-sizing:border-box"}),
+            "progress_detail": forms.Textarea(attrs={"rows": 1, "style": "min-height:34px;max-width:560px;width:100%;box-sizing:border-box"}),
+        }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -56,6 +60,7 @@ class ContractAdminForm(forms.ModelForm):
             if name == "customer_category" and current == "自行开发":
                 current = ""
             self.fields[name] = choice_field(Contract._meta.get_field(name), OPTIONS[name], current)
+        self.fields["invoice_type"] = choice_field(Contract._meta.get_field("invoice_type"), ["增值税专票", "增值税普票"], self.instance.invoice_type)
         for name in ("oa_number", "signed_on", "contract_number", "customer_category", "inquiry_source", "industry", "payment_method", "progress", "country", "agreed_ship_on", "amount"):
             self.fields[name].required = True
         self.fields["customs_declared"].required = True
@@ -64,6 +69,7 @@ class ContractAdminForm(forms.ModelForm):
         self.fields["payment_method"].help_text = "默认公账；通过阿里或私账收款时请改选对应方式。"
         self.fields["customer_category"].help_text = "默认最终用户；经销商、代理商等请按实际情况改选。"
         self.fields["amount"].help_text = "必填。按合同填写原币金额，不要根据 OA 供货物料数量推算。"
+        self.fields["notes"].help_text = "仅作文字记录，不参与金额和统计计算。"
         self.fields["progress"].help_text = "默认生产中；生产完成或合同完成后请更新。"
         self.fields["agreed_ship_on"].help_text = "默认合同签订日期后三个自然月；可按合同约定修改。"
         self.fields["customs_declared"].help_text = "外销默认是；内销默认否，可按实际报关情况修改。"

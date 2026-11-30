@@ -68,8 +68,8 @@ class AuditEventInline(admin.TabularInline):
 class ContractAdmin(admin.ModelAdmin):
     form = ContractAdminForm
     fieldsets = (
-        ("合同信息", {"fields": ("oa_number", "contract_number", "signed_on", "business_type", "salesperson", "customer_name", "customer_category", "inquiry_source", "country", "continent", "industry", "currency", "amount", "freight", "agreed_ship_on", "payment_method", "progress", "customs_declared")}),
-        ("其他业务信息", {"fields": ("invoice_on", "invoice_type", "purchase_invoiced", "sales_invoiced", "exchange_rate", "progress_detail", "notes")}),
+        ("合同信息", {"fields": ("oa_number", "contract_number", "signed_on", "business_type", "salesperson", "customer_name", "customer_category", "inquiry_source", "country", "continent", "industry", "currency", "amount", "freight", "exchange_rate", "agreed_ship_on", "payment_method", "progress", "customs_declared")}),
+        ("其他业务信息", {"fields": ("invoice_on", "invoice_type", "purchase_invoiced", "sales_invoiced", "progress_detail", "notes")}),
         ("OA及联系信息（点击展开）", {"fields": ("customer_contract_number", "oa_signer", "email", "source_filename", "source_sha256"), "classes": ("collapse",)}),
     )
     class Media:
