@@ -13,7 +13,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.db import IntegrityError, transaction
 from django.core.paginator import Paginator
-from django.http import HttpResponse, HttpResponseForbidden, JsonResponse
+from django.http import FileResponse, Http404, HttpResponse, HttpResponseForbidden, JsonResponse
 from django.middleware.csrf import get_token
 from django.shortcuts import redirect, render
 from django.urls import reverse
@@ -340,6 +340,18 @@ def upload(request):
         except (ValueError, IntegrityError) as exc:
             messages.error(request, str(exc))
     return render(request, "contracts/upload.html")
+
+
+@login_required
+@require_http_methods(["GET"])
+def download_desktop_tool(request):
+    filename = "ContractOA同步工具-v1.5.exe"
+    path = settings.BASE_DIR / "releases" / filename
+    if not path.is_file():
+        raise Http404("OA 同步工具尚未部署")
+    response = FileResponse(path.open("rb"), as_attachment=True, filename=filename, content_type="application/vnd.microsoft.portable-executable")
+    response["Cache-Control"] = "private, no-store"
+    return response
 
 
 @login_required

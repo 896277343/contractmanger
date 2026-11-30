@@ -114,6 +114,21 @@ class WorkbookFieldTests(TestCase):
         self.assertEqual(ContractAdminForm().fields["notes"].widget.attrs["rows"], 1)
         self.assertNotIn('name="items-0-oa_source_sha256"', page)
 
+    def test_desktop_download_requires_login_and_serves_versioned_exe(self):
+        url = reverse("download_desktop_tool")
+        self.assertEqual(self.client.get(url).status_code, 302)
+        user = get_user_model().objects.create_user("download-user", password="safe-password-123")
+        self.client.force_login(user)
+        page = self.client.get(reverse("upload"))
+        self.assertContains(page, "下载 Windows 软件（1.5 版）")
+        self.assertNotContains(page, "按流水号在线读取")
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("ContractOA", response["Content-Disposition"])
+        self.assertEqual(response["Cache-Control"], "private, no-store")
+        self.assertEqual(next(iter(response.streaming_content))[:2], b"MZ")
+        response.close()
+
     def test_invoice_options_and_compact_details(self):
         form = ContractAdminForm(instance=Contract(invoice_type="历史发票类型"))
         choices = dict(form.fields["invoice_type"].choices)

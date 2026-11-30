@@ -1,1 +1,17 @@
-{% extends "contracts/base.html" %}{% block content %}<h1>导入 OA 信息</h1><div class="card"><h2>按流水号在线读取</h2><p>在能访问 OA 内网的环境中，可用自己的 OA 账号和流水号直接读取。</p><a class="button" href="{% url 'import_oa_online' %}">输入 OA 流水号</a></div><div class="card"><h2>上传 OA 导出文件</h2><p>可直接选择 OA 导出的 ZIP，也可选择 HTML。系统读取合同编号、流程开始日期、合同信息产品和供货物料；ZIP 中的附件文件夹不会导入。</p><form method="post" enctype="multipart/form-data">{% csrf_token %}<input type="file" name="file" accept=".html,.htm,.zip" required> <button>导入合同</button></form><p class="muted">合同信息按序号补充 Line items，OA 未提供的字段保留。请在合同管理中核对签订日期、国家、金额等字段。</p></div>{% endblock %}
+{% extends "contracts/base.html" %}
+{% block content %}
+<h1>导入 OA 信息</h1>
+<div class="card">
+  <h2>OA 同步工具（Windows 1.5 版）</h2>
+  <p>业务员在公司网络内使用工具，通过自己的合同系统和 OA 账号登录，输入 OA 流水号，核对预览后同步合同信息。</p>
+  <p>工具在本机读取内网 OA，向合同系统传输解析后的合同字段；不会上传 OA 密码、Cookie 或完整页面。</p>
+  <p><a class="button" href="{% url 'download_desktop_tool' %}">下载 Windows 软件（1.5 版）</a></p>
+  <p class="muted">下载后双击运行。文件约 18 MB；仅支持 Windows，使用时电脑需能访问公司 OA 内网。</p>
+</div>
+<div class="card">
+  <h2>上传 OA 导出文件</h2>
+  <p>可直接选择 OA 导出的 ZIP，也可选择 HTML。系统读取合同编号、流程开始日期、合同信息产品和供货物料；ZIP 中的附件文件夹不会导入。</p>
+  <form method="post" enctype="multipart/form-data">{% csrf_token %}<input type="file" name="file" accept=".html,.htm,.zip" required> <button>导入合同</button></form>
+  <p class="muted">合同信息按序号补充 Line items，OA 未提供的字段保留。请在合同管理中核对签订日期、国家、金额等字段。</p>
+</div>
+{% endblock %}
