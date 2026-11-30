@@ -136,7 +136,7 @@ def build_dashboard(user, params):
             currency_info["amount"] += amount
             currency_info["amount_count"] += 1
         rmb, source, applied_rate = conversion(
-            amount, currency, contract_rate=c.exchange_rate,
+            amount, currency, contract_rate=None,
             receipt_rate=receipt.exchange_rate if receipt else None,
             same_contract_currency=receipt is None or normalized_currency(receipt.currency) == normalized_currency(c.currency),
         )
@@ -195,7 +195,7 @@ def build_dashboard(user, params):
                     continue
                 same_count += 1
                 paid_original += receipt.amount
-                paid_value, _, _ = conversion(receipt.amount, receipt_currency, contract_rate=c.exchange_rate, receipt_rate=receipt.exchange_rate)
+                paid_value, _, _ = conversion(receipt.amount, receipt_currency, contract_rate=None, receipt_rate=receipt.exchange_rate)
                 if paid_value is not None:
                     received_same_rmb += paid_value
                     paid_converted += paid_value
@@ -210,7 +210,7 @@ def build_dashboard(user, params):
                     due_unrated_details[c.pk] = f"执行进度 {c.progress or '未填写'}；合同金额 {contract_currency} {money(c.amount)}，未计入待收"
                 else:
                     remaining = c.amount * (Decimal("1") - fraction)
-                    due_value, _, _ = conversion(remaining, contract_currency, contract_rate=c.exchange_rate)
+                    due_value, _, _ = conversion(remaining, contract_currency, contract_rate=None)
                     if due_value is not None:
                         due_rmb += due_value
                         if remaining > 0:
@@ -307,7 +307,7 @@ def build_dashboard(user, params):
             structures[value]["ids"].add(c.pk)
             if amount is not None:
                 structures[value]["amounts"][cur] += amount
-                converted, _, _ = conversion(amount, cur, contract_rate=c.exchange_rate, receipt_rate=receipt.exchange_rate if receipt else None, same_contract_currency=receipt is None or normalized_currency(receipt.currency) == normalized_currency(c.currency))
+                converted, _, _ = conversion(amount, cur, contract_rate=None, receipt_rate=receipt.exchange_rate if receipt else None, same_contract_currency=receipt is None or normalized_currency(receipt.currency) == normalized_currency(c.currency))
                 if converted is not None:
                     structures[value]["rmb"] += converted
     def structure_score(info):
@@ -326,7 +326,7 @@ def build_dashboard(user, params):
         customers[name]["ids"].add(c.pk)
         if amount is not None:
             customers[name]["amounts"][cur] += amount
-            converted, _, _ = conversion(amount, cur, contract_rate=c.exchange_rate, receipt_rate=receipt.exchange_rate if receipt else None, same_contract_currency=receipt is None or normalized_currency(receipt.currency) == normalized_currency(c.currency))
+            converted, _, _ = conversion(amount, cur, contract_rate=None, receipt_rate=receipt.exchange_rate if receipt else None, same_contract_currency=receipt is None or normalized_currency(receipt.currency) == normalized_currency(c.currency))
             if converted is not None:
                 customers[name]["rmb"] += converted
     customer_rows = []

@@ -3,8 +3,15 @@ document.addEventListener("DOMContentLoaded", () => {
   const ship = document.getElementById("id_agreed_ship_on");
   const business = document.getElementById("id_business_type");
   const customs = document.getElementById("id_customs_declared");
+  const extraDetails = document.getElementById("fieldset-0-1-heading")?.closest("fieldset")?.querySelector("details");
   let shipEdited = ship?.dataset.savedValue === "1";
   let customsEdited = customs?.dataset.savedValue === "1";
+
+  function updateExtraDetails() {
+    if (extraDetails && business) extraDetails.open = business.value === "内销";
+  }
+  business?.addEventListener("change", updateExtraDetails);
+  updateExtraDetails();
 
   function addThreeMonths(value) {
     const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
