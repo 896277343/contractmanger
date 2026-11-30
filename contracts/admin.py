@@ -50,6 +50,7 @@ class ReceiptInline(admin.TabularInline):
 class OAFlowInline(admin.TabularInline):
     model = OAFlow
     extra = 0
+    classes = ("collapse",)
     readonly_fields = ("source", "created_at")
 
 
