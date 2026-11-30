@@ -17,7 +17,7 @@ OPTIONS = {
     "currency": ["人民币", "美元", "欧元", "美金"],
     "industry": ["电力与电气", "石油化工", "冶金钢铁", "环保水务", "电子制造", "科研院所及高校", "新能源", "其他"],
     "payment_method": ["阿里", "公账", "私账"],
-    "progress": ["生产中", "生产完成", "已完成"],
+    "progress": ["生产中", "生产完成", "已发货/或部分发货", "全部结束"],
 }
 
 
@@ -70,7 +70,7 @@ class ContractAdminForm(forms.ModelForm):
         self.fields["customer_category"].help_text = "默认最终用户；经销商、代理商等请按实际情况改选。"
         self.fields["amount"].help_text = "必填。按合同填写原币金额，不要根据 OA 供货物料数量推算。"
         self.fields["exchange_rate"].help_text = "仅作记录，不参与金额和统计计算。"
-        self.fields["progress"].help_text = "默认生产中；生产完成或合同完成后请更新。"
+        self.fields["progress"].help_text = "默认生产中；生产完成、发货或全部结束后请按实际状态更新。"
         self.fields["agreed_ship_on"].help_text = "默认合同签订日期后三个自然月；可按合同约定修改。"
         self.fields["customs_declared"].help_text = "外销默认是；内销默认否，可按实际报关情况修改。"
         if not self.is_bound:

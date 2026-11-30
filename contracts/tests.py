@@ -71,6 +71,7 @@ class WorkbookFieldTests(TestCase):
         existing = Contract(business_type="内销", payment_method="阿里", customer_category="经销商", progress="已完成", customs_declared=False, signed_on=timezone.datetime(2026, 1, 31).date(), agreed_ship_on=timezone.datetime(2026, 3, 1).date())
         existing_form = ContractAdminForm(instance=existing)
         self.assertEqual(existing_form.initial["business_type"], "内销")
+        self.assertIn("已完成", dict(existing_form.fields["progress"].choices))
         self.assertEqual(existing_form.initial["agreed_ship_on"], existing.agreed_ship_on)
         self.assertIs(existing_form.initial["customs_declared"], False)
         self.assertEqual(str(three_months_after(timezone.datetime(2026, 11, 30).date())), "2027-02-28")
@@ -88,6 +89,10 @@ class WorkbookFieldTests(TestCase):
 
     def test_updated_choices_required_amount_and_compact_notes(self):
         form = ContractAdminForm()
+        self.assertEqual(
+            [value for value, _ in form.fields["progress"].choices if value],
+            ["生产中", "生产完成", "已发货/或部分发货", "全部结束"],
+        )
         self.assertTrue(form.fields["amount"].required)
         self.assertIn(("自行开发", "自行开发"), list(form.fields["inquiry_source"].choices))
         self.assertNotIn("自行开发", [value for value, _ in form.fields["customer_category"].choices])
