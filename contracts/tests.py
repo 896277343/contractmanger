@@ -105,6 +105,11 @@ class WorkbookFieldTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "contracts/admin_fields.css")
         self.assertContains(response, 'class="required" for="id_amount"')
+        page = response.content.decode()
+        self.assertLess(page.index("其他业务信息"), page.index("OA及联系信息（点击展开）"))
+        self.assertIn("collapse", ContractAdmin.fieldsets[-1][1]["classes"])
+        self.assertEqual(ContractAdminForm().fields["notes"].widget.attrs["rows"], 1)
+        self.assertNotIn('name="items-0-oa_source_sha256"', page)
 
     def test_country_pinyin_normalizes_to_english_name(self):
         form = ContractAdminForm(instance=Contract())

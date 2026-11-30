@@ -18,13 +18,14 @@ class LineInline(admin.TabularInline):
     model = LineItem
     form = LineItemAdminForm
     extra = 0
+    fields = ("position", "product_name", "product_category", "product_subcategory", "model", "supplier", "purchase_price", "quantity", "unit", "sale_price", "line_amount", "notes")
 
 
 class MaterialInline(admin.TabularInline):
     model = Material
     form = MaterialAdminForm
     extra = 0
-    readonly_fields = ("source_oa_number", "source_sha256", "source_position")
+    fields = ("position", "code", "name", "specification", "quantity", "unit", "technical_parameters", "supply_requirement", "stock_status", "production_order")
 
 
 class OutboundInline(admin.TabularInline):
@@ -66,6 +67,11 @@ class AuditEventInline(admin.TabularInline):
 @admin.register(Contract)
 class ContractAdmin(admin.ModelAdmin):
     form = ContractAdminForm
+    fieldsets = (
+        ("合同信息", {"fields": ("oa_number", "contract_number", "signed_on", "business_type", "salesperson", "customer_name", "customer_category", "inquiry_source", "country", "continent", "industry", "currency", "amount", "freight", "agreed_ship_on", "payment_method", "progress", "customs_declared")}),
+        ("其他业务信息", {"fields": ("invoice_on", "invoice_type", "purchase_invoiced", "sales_invoiced", "exchange_rate", "progress_detail", "notes")}),
+        ("OA及联系信息（点击展开）", {"fields": ("customer_contract_number", "oa_signer", "email", "source_filename", "source_sha256"), "classes": ("collapse",)}),
+    )
     class Media:
         js = ("contracts/country.js", "contracts/contract_defaults.js")
         css = {"all": ("contracts/admin_fields.css",)}

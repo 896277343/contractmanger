@@ -47,7 +47,7 @@ class ContractAdminForm(forms.ModelForm):
         model = Contract
         fields = "__all__"
         exclude = ("status",)
-        widgets = {"country": CountryCodeInput}
+        widgets = {"country": CountryCodeInput, "notes": forms.Textarea(attrs={"rows": 1, "style": "min-height:34px;max-width:560px;width:100%;box-sizing:border-box"})}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

@@ -11,3 +11,12 @@
   content: " *";
   color: #c61928;
 }
+
+/* Keep long inline tables inside their own section instead of widening the page. */
+#content-main .inline-group { min-width: 0; max-width: 100%; }
+#content-main .inline-group .tabular { max-width: 100%; overflow-x: auto; }
+#content-main .inline-group .tabular table { width: max-content; min-width: 100%; }
+#content-main .inline-group .tabular input[type="text"],
+#content-main .inline-group .tabular input[type="number"],
+#content-main .inline-group .tabular select { width: 110px; max-width: 110px; box-sizing: border-box; }
+#content-main .inline-group .tabular textarea { width: 150px; max-width: 150px; box-sizing: border-box; }
