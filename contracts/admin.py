@@ -32,6 +32,7 @@ class OutboundInline(admin.TabularInline):
     model = OutboundItem
     form = OutboundItemAdminForm
     extra = 0
+    classes = ("collapse",)
     readonly_fields = ("source_oa_number", "source_sha256", "source_position")
 
 
@@ -81,7 +82,7 @@ class ContractAdmin(admin.ModelAdmin):
     list_display = ("contract_number", "oa_numbers_display", "customer_name", "salesperson", "signed_on", "country", "continent", "currency", "amount")
     list_filter = ("business_type", "currency", "country", "signed_on")
     search_fields = ("contract_number", "oa_number", "oa_flows__number", "customer_name", "salesperson__username")
-    inlines = [OAFlowInline, LineInline, MaterialInline, OutboundInline, ShipmentInline, ReceiptInline, AuditEventInline]
+    inlines = [OAFlowInline, LineInline, MaterialInline, ReceiptInline, OutboundInline, ShipmentInline, AuditEventInline]
     actions = None
 
     def get_fields(self, request, obj=None):
