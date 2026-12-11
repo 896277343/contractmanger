@@ -12,8 +12,8 @@ OPTIONS = {
     "business_type": ["内销", "外销"],
     "customer_category": ["最终用户", "经销商", "授权代理商", "EPC/系统集成商", "同行/OEM", "科研院所/高校", "其他"],
     "inquiry_source": ["展会", "老客户转介绍", "客户主动询价", "自行开发", "其他", "百度", "谷歌", "站群"],
-    "product_category": ["泄漏仪表", "分析仪表", "回收车", "传感器", "回收管与接头", "氢气设备", "其他"],
-    "product_subcategory": ["便携仪表", "固定仪表", "便携分析仪", "固定分析仪", "小型回收车", "中型回收车", "大型回收车", "真空泵", "新型绝缘气体设备", "气体再生回收车", "小型充气抽真空推车"],
+    "product_category": ["泄漏仪表", "分析仪表", "回收车", "传感器", "配件", "外购", "氢气设备", "其他"],
+    "product_subcategory": ["便携仪表", "固定仪表", "便携分析仪", "固定分析仪", "小型回收车", "中型回收车", "大型回收车", "回收管与接头", "真空泵", "新型绝缘气体设备", "气体再生回收车", "小型充气抽真空推车"],
     "currency": ["人民币", "美元", "欧元", "美金"],
     "industry": ["电力与电气", "石油化工", "冶金钢铁", "环保水务", "电子制造", "科研院所及高校", "新能源", "其他"],
     "payment_method": ["阿里", "公账", "私账"],
@@ -61,14 +61,18 @@ class ContractAdminForm(forms.ModelForm):
                 current = ""
             self.fields[name] = choice_field(Contract._meta.get_field(name), OPTIONS[name], current)
         self.fields["invoice_type"] = choice_field(Contract._meta.get_field("invoice_type"), ["增值税专票", "增值税普票"], self.instance.invoice_type)
-        for name in ("oa_number", "signed_on", "contract_number", "customer_category", "inquiry_source", "industry", "payment_method", "progress", "country", "agreed_ship_on", "amount"):
+        for name in ("oa_number", "signed_on", "contract_number", "customer_category", "inquiry_source", "industry", "payment_method", "progress", "country", "agreed_ship_on"):
             self.fields[name].required = True
+        self.fields["amount"].required = False
+        self.fields["amount"].disabled = True
+        self.fields["freight"].disabled = True
         self.fields["customs_declared"].required = True
         self.fields["country"].help_text = "输入国家拼音、英文名称或两位代码（如 taiguo、Thailand、TH），选中后填写英文国名。"
         self.fields["business_type"].help_text = "默认外销（正式报关）；内销业务请自行改选。"
         self.fields["payment_method"].help_text = "默认公账；通过阿里或私账收款时请改选对应方式。"
         self.fields["customer_category"].help_text = "默认最终用户；经销商、代理商等请按实际情况改选。"
-        self.fields["amount"].help_text = "必填。按合同填写原币金额，不要根据 OA 供货物料数量推算。"
+        self.fields["amount"].help_text = "由下方 Line items 的行金额(原币)小计自动生成，不可修改。"
+        self.fields["freight"].help_text = "由商品名称包含“运费”的 Line items 行金额(原币)自动汇总。"
         self.fields["exchange_rate"].help_text = "仅作记录，不参与金额和统计计算。"
         self.fields["progress"].help_text = "默认生产中；生产完成、发货或全部结束后请按实际状态更新。"
         self.fields["agreed_ship_on"].help_text = "默认合同签订日期后三个自然月；可按合同约定修改。"
@@ -115,6 +119,15 @@ class LineItemAdminForm(forms.ModelForm):
         for name in ("product_category", "product_subcategory"):
             self.fields[name] = choice_field(LineItem._meta.get_field(name), OPTIONS[name], getattr(self.instance, name, ""))
             self.fields[name].required = True
+        descriptions = {
+            "小型回收车": "小型回收车（051 含及以下）",
+            "中型回收车": "中型回收车（051 以上至 151 含）",
+            "大型回收车": "大型回收车（391）",
+        }
+        self.fields["product_subcategory"].choices = [
+            (value, descriptions.get(value, label))
+            for value, label in self.fields["product_subcategory"].choices
+        ]
         self.fields["model"].required = True
 
 

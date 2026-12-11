@@ -20,3 +20,5 @@
 #content-main .inline-group .tabular input[type="number"],
 #content-main .inline-group .tabular select { width: 110px; max-width: 110px; box-sizing: border-box; }
 #content-main .inline-group .tabular textarea { width: 150px; max-width: 150px; box-sizing: border-box; }
+#content-main .line-items-subtotal td { background: var(--darkened-bg); font-weight: 700; }
+#content-main .line-items-subtotal-label { text-align: right; }

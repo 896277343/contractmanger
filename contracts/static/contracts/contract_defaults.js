@@ -13,6 +13,10 @@ document.addEventListener("DOMContentLoaded", () => {
   business?.addEventListener("change", updateExtraDetails);
   updateExtraDetails();
 
+  const oaDetails = document.getElementById("fieldset-0-2-heading")?.closest("fieldset");
+  const receipts = document.getElementById("receipts-group");
+  if (oaDetails && receipts) receipts.insertAdjacentElement("afterend", oaDetails);
+
   function addThreeMonths(value) {
     const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
     if (!match) return "";

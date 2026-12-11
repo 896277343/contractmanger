@@ -19,7 +19,7 @@ from datetime import timedelta
 from types import SimpleNamespace
 from openpyxl import load_workbook
 from .models import AuditEvent, Contract, LineItem, Material, OAFlow, OutboundItem, Receipt, Shipment
-from .admin import ContractAdmin
+from .admin import ContractAdmin, ReceiptInline, ShipmentInline
 from .forms import ContractAdminForm, LineItemAdminForm, MaterialAdminForm, OutboundItemAdminForm, ReceiptAdminForm, ShipmentAdminForm, three_months_after
 from .currency import conversion
 from .parser import parse_oa
@@ -93,7 +93,9 @@ class WorkbookFieldTests(TestCase):
             [value for value, _ in form.fields["progress"].choices if value],
             ["生产中", "生产完成", "已发货/或部分发货", "全部结束"],
         )
-        self.assertTrue(form.fields["amount"].required)
+        self.assertFalse(form.fields["amount"].required)
+        self.assertTrue(form.fields["amount"].disabled)
+        self.assertTrue(form.fields["freight"].disabled)
         self.assertIn(("自行开发", "自行开发"), list(form.fields["inquiry_source"].choices))
         self.assertNotIn("自行开发", [value for value, _ in form.fields["customer_category"].choices])
         legacy = ContractAdminForm(instance=Contract(customer_category="自行开发"))
@@ -106,13 +108,34 @@ class WorkbookFieldTests(TestCase):
         self.assertIn("width:160px", str(material["technical_parameters"]))
         self.assertIn("width:160px", str(material["supply_requirement"]))
 
+    def test_contract_layout_categories_and_shipment_fields(self):
+        main_fields = ContractAdmin.fieldsets[0][1]["fields"]
+        extra_fields = ContractAdmin.fieldsets[1][1]["fields"]
+        self.assertEqual(main_fields[main_fields.index("progress") + 1], "progress_detail")
+        self.assertEqual(main_fields[main_fields.index("customs_declared") + 1], "notes")
+        self.assertNotIn("progress_detail", extra_fields)
+        self.assertNotIn("notes", extra_fields)
+        self.assertIs(ContractAdmin.inlines[-1], ReceiptInline)
+        self.assertNotIn("amount", ShipmentInline.fields)
+        line = LineItemAdminForm()
+        categories = dict(line.fields["product_category"].choices)
+        self.assertIn("配件", categories)
+        self.assertIn("外购", categories)
+        self.assertNotIn("回收管与接头", categories)
+        subcategories = dict(line.fields["product_subcategory"].choices)
+        self.assertIn("回收管与接头", subcategories)
+        self.assertIn("051", subcategories["小型回收车"])
+        self.assertIn("151", subcategories["中型回收车"])
+        self.assertIn("391", subcategories["大型回收车"])
+
     def test_admin_add_page_marks_required_fields(self):
         admin_user = get_user_model().objects.create_superuser("field-admin", password="safe-password-123")
         self.client.force_login(admin_user)
         response = self.client.get("/admin/contracts/contract/add/")
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "contracts/admin_fields.css")
-        self.assertContains(response, 'class="required" for="id_amount"')
+        self.assertContains(response, 'name="amount"')
+        self.assertContains(response, "contracts/line_totals.js")
         page = response.content.decode()
         self.assertLess(page.index("其他业务信息"), page.index("OA及联系信息（点击展开）"))
         self.assertIn("collapse", ContractAdmin.fieldsets[-1][1]["classes"])
@@ -165,6 +188,23 @@ class WorkbookFieldTests(TestCase):
         contract.save(update_fields=["country"])
         contract.refresh_from_db()
         self.assertEqual(contract.continent, "欧洲")
+
+    def test_line_amounts_generate_contract_amount_and_freight(self):
+        owner = get_user_model().objects.create_user("line-total-owner")
+        contract = Contract.objects.create(contract_number="TOTAL-1", salesperson=owner)
+        product = LineItem.objects.create(contract=contract, position=1, product_name="仪表", line_amount=Decimal("100.50"))
+        shipping = LineItem.objects.create(contract=contract, position=2, product_name="国际运费", line_amount=Decimal("12.25"))
+        contract.refresh_from_db()
+        self.assertEqual(contract.amount, Decimal("112.75"))
+        self.assertEqual(contract.freight, Decimal("12.25"))
+        shipping.product_name = "包装费"
+        shipping.save()
+        contract.refresh_from_db()
+        self.assertEqual(contract.amount, Decimal("112.75"))
+        self.assertIsNone(contract.freight)
+        product.delete()
+        contract.refresh_from_db()
+        self.assertEqual(contract.amount, Decimal("12.25"))
 
     def test_oa_defaults_preserve_entered_values(self):
         owner = get_user_model().objects.create_user("defaults-owner")

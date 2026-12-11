@@ -1,5 +1,8 @@
 from django.conf import settings
 from django.db import models
+from django.db.models import Sum
+from django.db.models.signals import post_delete, post_save
+from django.dispatch import receiver
 
 
 class Contract(models.Model):
@@ -86,6 +89,19 @@ class LineItem(models.Model):
 
     class Meta:
         ordering = ["position", "id"]
+
+
+def refresh_contract_line_totals(contract_id):
+    lines = LineItem.objects.filter(contract_id=contract_id)
+    amount = lines.aggregate(total=Sum("line_amount"))["total"]
+    freight = lines.filter(product_name__contains="运费").aggregate(total=Sum("line_amount"))["total"]
+    Contract.objects.filter(pk=contract_id).update(amount=amount, freight=freight)
+
+
+@receiver(post_save, sender=LineItem)
+@receiver(post_delete, sender=LineItem)
+def update_contract_line_totals(sender, instance, **kwargs):
+    refresh_contract_line_totals(instance.contract_id)
 
 
 class Material(models.Model):

@@ -40,6 +40,7 @@ class ShipmentInline(admin.TabularInline):
     model = Shipment
     form = ShipmentAdminForm
     extra = 0
+    fields = ("shipped_on", "tracking", "notes")
 
 
 class ReceiptInline(admin.TabularInline):
@@ -71,18 +72,18 @@ class AuditEventInline(admin.TabularInline):
 class ContractAdmin(admin.ModelAdmin):
     form = ContractAdminForm
     fieldsets = (
-        ("合同信息", {"fields": ("oa_number", "contract_number", "signed_on", "business_type", "salesperson", "customer_name", "customer_category", "inquiry_source", "country", "continent", "industry", "currency", "amount", "freight", "exchange_rate", "agreed_ship_on", "payment_method", "progress", "customs_declared")}),
-        ("其他业务信息", {"fields": ("invoice_on", "invoice_type", "purchase_invoiced", "sales_invoiced", "progress_detail", "notes"), "classes": ("collapse",)}),
+        ("合同信息", {"fields": ("oa_number", "contract_number", "signed_on", "business_type", "salesperson", "customer_name", "customer_category", "inquiry_source", "country", "continent", "industry", "currency", "amount", "freight", "exchange_rate", "agreed_ship_on", "payment_method", "progress", "progress_detail", "customs_declared", "notes")}),
+        ("其他业务信息", {"fields": ("invoice_on", "invoice_type", "purchase_invoiced", "sales_invoiced"), "classes": ("collapse",)}),
         ("OA及联系信息（点击展开）", {"fields": ("customer_contract_number", "oa_signer", "email", "source_filename", "source_sha256"), "classes": ("collapse",)}),
     )
     class Media:
-        js = ("contracts/country.js", "contracts/contract_defaults.js")
+        js = ("contracts/country.js", "contracts/contract_defaults.js", "contracts/line_totals.js")
         css = {"all": ("contracts/admin_fields.css",)}
     readonly_fields = ("continent",)
     list_display = ("contract_number", "oa_numbers_display", "customer_name", "salesperson", "signed_on", "country", "continent", "currency", "amount")
     list_filter = ("business_type", "currency", "country", "signed_on")
     search_fields = ("contract_number", "oa_number", "oa_flows__number", "customer_name", "salesperson__username")
-    inlines = [OAFlowInline, LineInline, MaterialInline, ReceiptInline, OutboundInline, ShipmentInline, AuditEventInline]
+    inlines = [OAFlowInline, LineInline, MaterialInline, OutboundInline, ShipmentInline, AuditEventInline, ReceiptInline]
     actions = None
 
     def get_fields(self, request, obj=None):
