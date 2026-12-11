@@ -83,7 +83,7 @@ class ContractAdmin(admin.ModelAdmin):
     list_display = ("contract_number", "oa_numbers_display", "customer_name", "salesperson", "signed_on", "country", "continent", "currency", "amount")
     list_filter = ("business_type", "currency", "country", "signed_on")
     search_fields = ("contract_number", "oa_number", "oa_flows__number", "customer_name", "salesperson__username")
-    inlines = [OAFlowInline, LineInline, MaterialInline, OutboundInline, ShipmentInline, AuditEventInline, ReceiptInline]
+    inlines = [LineInline, MaterialInline, OutboundInline, ReceiptInline, ShipmentInline, AuditEventInline, OAFlowInline]
     actions = None
 
     def get_fields(self, request, obj=None):

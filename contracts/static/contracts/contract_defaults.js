@@ -11,11 +11,15 @@ document.addEventListener("DOMContentLoaded", () => {
     if (extraDetails && business) extraDetails.open = business.value === "内销";
   }
   business?.addEventListener("change", updateExtraDetails);
-  updateExtraDetails();
 
+  const extraFieldset = document.getElementById("fieldset-0-1-heading")?.closest("fieldset");
   const oaDetails = document.getElementById("fieldset-0-2-heading")?.closest("fieldset");
-  const receipts = document.getElementById("receipts-group");
-  if (oaDetails && receipts) receipts.insertAdjacentElement("afterend", oaDetails);
+  const auditEvents = document.getElementById("events-group");
+  if (extraDetails) extraDetails.open = false;
+  if (auditEvents && extraFieldset && oaDetails) {
+    auditEvents.insertAdjacentElement("afterend", extraFieldset);
+    extraFieldset.insertAdjacentElement("afterend", oaDetails);
+  }
 
   function addThreeMonths(value) {
     const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);

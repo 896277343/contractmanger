@@ -19,7 +19,7 @@ from datetime import timedelta
 from types import SimpleNamespace
 from openpyxl import load_workbook
 from .models import AuditEvent, Contract, LineItem, Material, OAFlow, OutboundItem, Receipt, Shipment
-from .admin import ContractAdmin, ReceiptInline, ShipmentInline
+from .admin import ContractAdmin, OAFlowInline, ReceiptInline, ShipmentInline, AuditEventInline
 from .forms import ContractAdminForm, LineItemAdminForm, MaterialAdminForm, OutboundItemAdminForm, ReceiptAdminForm, ShipmentAdminForm, three_months_after
 from .currency import conversion
 from .parser import parse_oa
@@ -115,7 +115,11 @@ class WorkbookFieldTests(TestCase):
         self.assertEqual(main_fields[main_fields.index("customs_declared") + 1], "notes")
         self.assertNotIn("progress_detail", extra_fields)
         self.assertNotIn("notes", extra_fields)
-        self.assertIs(ContractAdmin.inlines[-1], ReceiptInline)
+        self.assertLess(ContractAdmin.inlines.index(ReceiptInline), ContractAdmin.inlines.index(ShipmentInline))
+        self.assertEqual(ContractAdmin.inlines[-2:], [AuditEventInline, OAFlowInline])
+        self.assertIn("collapse", OAFlowInline.classes)
+        self.assertIn("collapse", ContractAdmin.fieldsets[1][1]["classes"])
+        self.assertIn("collapse", ContractAdmin.fieldsets[2][1]["classes"])
         self.assertNotIn("amount", ShipmentInline.fields)
         line = LineItemAdminForm()
         categories = dict(line.fields["product_category"].choices)
