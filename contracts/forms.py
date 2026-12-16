@@ -3,6 +3,7 @@ from django.utils.html import format_html, format_html_join
 from django.templatetags.static import static
 from calendar import monthrange
 from datetime import date
+from decimal import Decimal, ROUND_HALF_UP
 
 from .models import Contract, LineItem, Material, OutboundItem, Receipt, Shipment
 from .geography import COUNTRIES, find_country
@@ -129,6 +130,17 @@ class LineItemAdminForm(forms.ModelForm):
             for value, label in self.fields["product_subcategory"].choices
         ]
         self.fields["model"].required = True
+        self.fields["line_amount"].required = False
+        self.fields["line_amount"].disabled = True
+        self.fields["line_amount"].help_text = "数量 × 销售单价(原币)自动计算，不需填写。"
+
+    def clean(self):
+        cleaned = super().clean()
+        quantity = cleaned.get("quantity")
+        sale_price = cleaned.get("sale_price")
+        if quantity is not None and sale_price is not None:
+            cleaned["line_amount"] = (quantity * sale_price).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        return cleaned
 
 
 class MaterialAdminForm(forms.ModelForm):

@@ -19,7 +19,7 @@ from datetime import timedelta
 from types import SimpleNamespace
 from openpyxl import load_workbook
 from .models import AuditEvent, Contract, LineItem, Material, OAFlow, OutboundItem, Receipt, Shipment
-from .admin import ContractAdmin, OAFlowInline, ReceiptInline, ShipmentInline, AuditEventInline
+from .admin import ContractAdmin, OAFlowInline, ReceiptInline, ShipmentInline, AuditEventInline, LineInline
 from .forms import ContractAdminForm, LineItemAdminForm, MaterialAdminForm, OutboundItemAdminForm, ReceiptAdminForm, ShipmentAdminForm, three_months_after
 from .currency import conversion
 from .parser import parse_oa
@@ -116,6 +116,7 @@ class WorkbookFieldTests(TestCase):
         self.assertNotIn("progress_detail", extra_fields)
         self.assertNotIn("notes", extra_fields)
         self.assertLess(ContractAdmin.inlines.index(ReceiptInline), ContractAdmin.inlines.index(ShipmentInline))
+        self.assertLess(ContractAdmin.inlines.index(ShipmentInline), ContractAdmin.inlines.index(LineInline))
         self.assertEqual(ContractAdmin.inlines[-2:], [AuditEventInline, OAFlowInline])
         self.assertIn("collapse", OAFlowInline.classes)
         self.assertIn("collapse", ContractAdmin.fieldsets[1][1]["classes"])
@@ -131,6 +132,22 @@ class WorkbookFieldTests(TestCase):
         self.assertIn("051", subcategories["小型回收车"])
         self.assertIn("151", subcategories["中型回收车"])
         self.assertIn("391", subcategories["大型回收车"])
+
+    def test_line_amount_is_calculated_and_cannot_be_posted(self):
+        owner = get_user_model().objects.create_user("calculated-line-owner")
+        contract = Contract.objects.create(contract_number="CALC-LINE-1", salesperson=owner)
+        form = LineItemAdminForm(data={
+            "contract": contract.pk, "position": "1", "product_name": "仪表",
+            "product_category": "分析仪表", "product_subcategory": "便携仪表",
+            "model": "M-1", "quantity": "1.005", "sale_price": "2.00",
+            "line_amount": "99999.00",
+        })
+        self.assertTrue(form.fields["line_amount"].disabled)
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.cleaned_data["line_amount"], Decimal("2.01"))
+        form.save()
+        contract.refresh_from_db()
+        self.assertEqual(contract.amount, Decimal("2.01"))
 
     def test_admin_add_page_marks_required_fields(self):
         admin_user = get_user_model().objects.create_superuser("field-admin", password="safe-password-123")

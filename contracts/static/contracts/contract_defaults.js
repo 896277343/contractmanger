@@ -17,8 +17,8 @@ document.addEventListener("DOMContentLoaded", () => {
   const auditEvents = document.getElementById("events-group");
   if (extraDetails) extraDetails.open = false;
   if (auditEvents && extraFieldset && oaDetails) {
-    auditEvents.insertAdjacentElement("afterend", extraFieldset);
-    extraFieldset.insertAdjacentElement("afterend", oaDetails);
+    auditEvents.insertAdjacentElement("afterend", oaDetails);
+    oaDetails.insertAdjacentElement("afterend", extraFieldset);
   }
 
   function addThreeMonths(value) {
