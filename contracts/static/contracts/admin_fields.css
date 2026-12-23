@@ -22,3 +22,8 @@
 #content-main .inline-group .tabular textarea { width: 150px; max-width: 150px; box-sizing: border-box; }
 #content-main .line-items-subtotal td { background: var(--darkened-bg); font-weight: 700; }
 #content-main .line-items-subtotal-label { text-align: right; }
+#contract-error-summary { margin: 12px 0 20px; padding: 14px 18px; border: 2px solid #c61928; background: #fff4f4; color: #83101c; }
+#contract-error-summary ol { margin: 8px 0 0 24px; padding: 0; }
+#contract-error-summary li { margin: 5px 0; }
+#contract-error-summary a { color: #83101c; text-decoration: underline; }
+#content-main .contract-error-target { outline: 2px solid #c61928; outline-offset: 2px; }
