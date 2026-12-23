@@ -7,14 +7,15 @@ from decimal import Decimal, ROUND_HALF_UP
 
 from .models import Contract, LineItem, Material, OutboundItem, Receipt, Shipment
 from .geography import COUNTRIES, find_country
+from .product_taxonomy import CATEGORY_SUBCATEGORIES, MODEL_KEYWORDS, category_for, match_model
 
 
 OPTIONS = {
     "business_type": ["内销", "外销"],
     "customer_category": ["最终用户", "经销商", "授权代理商", "EPC/系统集成商", "同行/OEM", "科研院所/高校", "其他"],
     "inquiry_source": ["展会", "老客户转介绍", "客户主动询价", "自行开发", "其他", "百度", "谷歌", "站群"],
-    "product_category": ["泄漏仪表", "分析仪表", "回收车", "传感器", "配件", "外购", "氢气设备", "其他"],
-    "product_subcategory": ["便携仪表", "固定仪表", "便携分析仪", "固定分析仪", "小型回收车", "中型回收车", "大型回收车", "回收管与接头", "真空泵", "新型绝缘气体设备", "气体再生回收车", "小型充气抽真空推车"],
+    "product_category": list(CATEGORY_SUBCATEGORIES),
+    "product_subcategory": list(dict.fromkeys(value for values in CATEGORY_SUBCATEGORIES.values() for value in values)),
     "currency": ["人民币", "美元", "欧元", "美金"],
     "industry": ["电力与电气", "石油化工", "冶金钢铁", "环保水务", "电子制造", "科研院所及高校", "新能源", "其他"],
     "payment_method": ["阿里", "公账", "私账"],
@@ -119,7 +120,7 @@ class LineItemAdminForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         for name in ("product_category", "product_subcategory"):
             self.fields[name] = choice_field(LineItem._meta.get_field(name), OPTIONS[name], getattr(self.instance, name, ""))
-            self.fields[name].required = True
+            self.fields[name].required = False
         descriptions = {
             "小型回收车": "小型回收车（051 含及以下）",
             "中型回收车": "中型回收车（051 以上至 151 含）",
@@ -129,6 +130,7 @@ class LineItemAdminForm(forms.ModelForm):
             (value, descriptions.get(value, label))
             for value, label in self.fields["product_subcategory"].choices
         ]
+        self.fields["product_category"].widget.attrs["data-product-categories"] = "1"
         self.fields["model"].required = True
         self.fields["line_amount"].required = False
         self.fields["line_amount"].disabled = True
@@ -136,6 +138,22 @@ class LineItemAdminForm(forms.ModelForm):
 
     def clean(self):
         cleaned = super().clean()
+        category = cleaned.get("product_category") or ""
+        subcategory = cleaned.get("product_subcategory") or ""
+        matched = match_model(cleaned.get("model"))
+        if matched and (not self.instance.pk or cleaned.get("model") != self.instance.model or not subcategory):
+            subcategory = matched
+            cleaned["product_subcategory"] = matched
+            inferred = category_for(matched, category)
+            if inferred:
+                category = inferred
+                cleaned["product_category"] = inferred
+        if category and subcategory and category in CATEGORY_SUBCATEGORIES and subcategory not in CATEGORY_SUBCATEGORIES[category]:
+            self.add_error("product_subcategory", "该二级类别不属于所选产品类别。")
+        if not category:
+            self.add_error("product_category", "请选择产品类别；自营与外购共用的二级类别需手动区分。")
+        if not subcategory:
+            self.add_error("product_subcategory", "请选择产品类别二级。")
         quantity = cleaned.get("quantity")
         sale_price = cleaned.get("sale_price")
         if quantity is not None and sale_price is not None:

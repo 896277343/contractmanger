@@ -84,7 +84,7 @@ class WorkbookFieldTests(TestCase):
         country_input = str(form["country"])
         self.assertIn('data-country-source=', country_input)
         self.assertIn('id="country-suggestions"', country_input)
-        self.assertIn("泄漏仪表", [value for value, _ in LineItemAdminForm().fields["product_category"].choices])
+        self.assertIn("自营仪表", [value for value, _ in LineItemAdminForm().fields["product_category"].choices])
         self.assertIn("美元", [value for value, _ in ReceiptAdminForm().fields["currency"].choices])
 
     def test_updated_choices_required_amount_and_compact_notes(self):
@@ -124,11 +124,11 @@ class WorkbookFieldTests(TestCase):
         self.assertNotIn("amount", ShipmentInline.fields)
         line = LineItemAdminForm()
         categories = dict(line.fields["product_category"].choices)
-        self.assertIn("配件", categories)
+        self.assertIn("配件/辅助设备", categories)
         self.assertIn("外购", categories)
         self.assertNotIn("回收管与接头", categories)
         subcategories = dict(line.fields["product_subcategory"].choices)
-        self.assertIn("回收管与接头", subcategories)
+        self.assertIn("管子与接头", subcategories)
         self.assertIn("051", subcategories["小型回收车"])
         self.assertIn("151", subcategories["中型回收车"])
         self.assertIn("391", subcategories["大型回收车"])
@@ -138,7 +138,7 @@ class WorkbookFieldTests(TestCase):
         contract = Contract.objects.create(contract_number="CALC-LINE-1", salesperson=owner)
         form = LineItemAdminForm(data={
             "contract": contract.pk, "position": "1", "product_name": "仪表",
-            "product_category": "分析仪表", "product_subcategory": "便携仪表",
+            "product_category": "自营仪表", "product_subcategory": "便携仪表",
             "model": "M-1", "quantity": "1.005", "sale_price": "2.00",
             "line_amount": "99999.00",
         })
@@ -148,6 +148,18 @@ class WorkbookFieldTests(TestCase):
         form.save()
         contract.refresh_from_db()
         self.assertEqual(contract.amount, Decimal("2.01"))
+
+    def test_model_keyword_matches_category_without_overriding_purchased_choice(self):
+        from .product_taxonomy import match_model
+        self.assertEqual(match_model("X-PGAS-100"), "便携仪表")
+        self.assertEqual(match_model("RA-200"), "便携分析仪")
+        self.assertIsNone(match_model("RA-051"))
+        owner = get_user_model().objects.create_user("taxonomy-owner")
+        contract = Contract.objects.create(contract_number="TAX-1", salesperson=owner)
+        form = LineItemAdminForm(data={"contract": contract.pk, "position": "1", "model": "PGAS-100", "product_category": "外购", "product_subcategory": ""})
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.cleaned_data["product_category"], "外购")
+        self.assertEqual(form.cleaned_data["product_subcategory"], "便携仪表")
 
     def test_admin_add_page_marks_required_fields(self):
         admin_user = get_user_model().objects.create_superuser("field-admin", password="safe-password-123")

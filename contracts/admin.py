@@ -77,7 +77,7 @@ class ContractAdmin(admin.ModelAdmin):
         ("OA及联系信息（点击展开）", {"fields": ("customer_contract_number", "oa_signer", "email", "source_filename", "source_sha256"), "classes": ("collapse",)}),
     )
     class Media:
-        js = ("contracts/country.js", "contracts/contract_defaults.js", "contracts/line_totals.js")
+        js = ("contracts/country.js", "contracts/contract_defaults.js", "contracts/line_totals.js", "contracts/product_taxonomy.js")
         css = {"all": ("contracts/admin_fields.css",)}
     readonly_fields = ("continent",)
     list_display = ("contract_number", "oa_numbers_display", "customer_name", "salesperson", "signed_on", "country", "continent", "currency", "amount")
