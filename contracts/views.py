@@ -181,6 +181,13 @@ def resolve_oa_owner(user, contract_number, signer):
 
 
 def save_oa_import(request, data, filename, source):
+    # Old desktop executables bundle their own parser. Filter their payloads
+    # here too, before both merging rows and cleaning previous subtotal rows.
+    data = dict(data)
+    data["items"] = [
+        row for row in data["items"]
+        if str(row.get("product_name") or "").strip() or str(row.get("model") or "").strip()
+    ]
     with transaction.atomic():
         owner, contract = resolve_oa_owner(request.user, data["contract_number"], data["oa_signer"])
         if contract:

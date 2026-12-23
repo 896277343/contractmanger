@@ -475,6 +475,30 @@ class ImportTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertFalse(Contract.objects.exists())
 
+    def test_old_desktop_subtotal_payload_does_not_duplicate_amount(self):
+        data = parse_oa(SAMPLE)
+        data["currency"] = "人民币"
+        data["items"][0]["sale_price"] = "1000"
+        data["items"][0]["line_amount"] = "2000"
+        data["items"].append({
+            "position": 2, "product_name": "", "model": "", "quantity": None,
+            "unit": "", "sale_price": None, "line_amount": "2000",
+            "currency": "", "notes": "",
+        })
+        for attempt in range(2):
+            response = self.client.post(reverse("desktop_sync"), data=json.dumps(data), content_type="application/json")
+            self.assertEqual(response.status_code, 200)
+            contract = Contract.objects.get(contract_number="ZY-001")
+            self.assertEqual(contract.items.count(), 1)
+            self.assertEqual(contract.amount, Decimal("2000"))
+            self.assertEqual(response.json()["lines_created"], 1 if attempt == 0 else 0)
+        LineItem.objects.create(contract=contract, position=2, line_amount=Decimal("2000"), oa_source_sha256=data["sha256"], oa_source_position=2)
+        response = self.client.post(reverse("desktop_sync"), data=json.dumps(data), content_type="application/json")
+        self.assertEqual(response.status_code, 200)
+        contract.refresh_from_db()
+        self.assertEqual(contract.items.count(), 1)
+        self.assertEqual(contract.amount, Decimal("2000"))
+
     def test_oa_contract_number_alias_start_date_and_line_merge(self):
         contract = Contract.objects.create(contract_number="ZY-001", salesperson=self.user)
         first = LineItem.objects.create(contract=contract, position=1, product_name="旧商品", model="OLD", quantity=1, notes="业务备注", product_category="分析仪", supplier="厂家A", purchase_price=Decimal("8"))
