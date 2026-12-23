@@ -331,6 +331,22 @@ class ImportTests(TestCase):
         self.assertEqual(OAFlow.objects.count(), 1)
         self.assertEqual(contract.items.count(), 1)
 
+    def test_oa_subtotal_is_not_imported_as_product_and_old_ghost_is_removed(self):
+        html = SAMPLE.replace(
+            b"</table></body>",
+            b'<tr><td></td><td></td><td></td><td></td><td></td><td></td><td>2000</td><td></td><td></td></tr></table></body>',
+        ).replace("<td></td><td></td><td>人民币</td>".encode(), "<td>2000</td><td>2000</td><td>人民币</td>".encode())
+        parsed = parse_oa(html)
+        self.assertEqual(len(parsed["items"]), 1)
+        contract = Contract.objects.create(contract_number="ZY-001", salesperson=self.user)
+        LineItem.objects.create(contract=contract, position=2, line_amount=Decimal("2000"), oa_source_sha256="old-oa-hash", oa_source_position=2)
+        response = self.client.post(reverse("upload"), {"file": SimpleUploadedFile("oa.html", html)})
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(list(contract.items.values_list("position", flat=True)), [1])
+        contract.refresh_from_db()
+        self.assertEqual(contract.amount, Decimal("2000"))
+        self.assertIn("移除误导入的小计行：2", AuditEvent.objects.filter(contract=contract, action="补充OA详情").first().detail)
+
     def test_zip_import_reads_html_and_ignores_attachments(self):
         buffer = BytesIO()
         with ZipFile(buffer, "w") as archive:

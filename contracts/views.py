@@ -121,6 +121,20 @@ def merge_oa_line_items(contract, items, source_sha256):
     return created, updated, changes
 
 
+def remove_oa_subtotal_lines(contract, items):
+    """Remove amount-only OA rows created by the former subtotal parser bug."""
+    valid_positions = {row["position"] for row in items}
+    removed = []
+    for line in contract.items.exclude(oa_source_sha256=""):
+        if line.position in valid_positions:
+            continue
+        if any((line.product_name, line.model, line.quantity is not None, line.unit, line.sale_price is not None, line.notes)):
+            continue
+        removed.append(line.position)
+        line.delete()
+    return removed
+
+
 def oa_import_detail(data, materials_added, outbound_added):
     material_lines = [
         f"编码 {item['code'] or '未填'}，名称 {item['name'] or '未填'}，规格 {item['specification'] or '未填'}，数量 {item['quantity'] or '未填'} {item['unit']}，技术参数 {item['technical_parameters'] or '未填'}，供货需求 {item['supply_requirement'] or '未填'}，库存 {item['stock_status'] or '未填'}，生产订单 {item['production_order'] or '未填'}"
@@ -187,6 +201,9 @@ def save_oa_import(request, data, filename, source):
             if defaults_added:
                 date_note += "；补充默认字段 " + "、".join(defaults_added)
             lines_created, lines_updated, line_changes = merge_oa_line_items(contract, data["items"], data["sha256"])
+            removed_subtotals = remove_oa_subtotal_lines(contract, data["items"])
+            if removed_subtotals:
+                line_changes.append("移除误导入的小计行：" + "、".join(str(position) for position in removed_subtotals))
             AuditEvent.objects.create(contract=contract, actor=request.user, action="补充OA详情", detail=oa_import_detail(data, materials_added, outbound_added) + date_note + f"；Line items 新增 {lines_created} 行、更新 {lines_updated} 行；" + "；".join(line_changes))
         else:
             contract = Contract.objects.create(oa_number=data["oa_number"], contract_number=data["contract_number"], customer_contract_number=data["customer_contract_number"], oa_signer=data["oa_signer"], salesperson=owner, customer_name=data["customer_name"], currency=data.get("currency") or (data["items"][0]["currency"] if data["items"] else ""), signed_on=date.fromisoformat(data["signed_on"]) if data.get("signed_on") else None, source_filename=filename[:255], source_sha256=data["sha256"])

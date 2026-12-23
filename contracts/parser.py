@@ -78,7 +78,9 @@ def parse_oa(content: bytes):
     if table:
         for row in table.find_all("tr")[1:]:
             cells = [c.get_text(" ", strip=True) for c in row.find_all("td", recursive=False)]
-            if len(cells) >= 9:
+            # OA list controls also render subtotal rows. They may contain only
+            # an amount, so require a numbered product row with an identity.
+            if len(cells) >= 9 and re.fullmatch(r"\d+", cells[0]) and (cells[1] or cells[2]):
                 items.append({"position": len(items) + 1, "product_name": cells[1], "model": cells[2], "quantity": cells[3] or None, "unit": cells[4], "sale_price": cells[5] or None, "line_amount": cells[6] or None, "currency": cells[7], "notes": cells[8]})
     materials = []
     supply_table = soup.find("table", id="LV_28")
