@@ -6,6 +6,7 @@ from django.db import transaction
 from django.http import Http404, HttpResponseNotAllowed, JsonResponse
 from django.urls import path, reverse
 from django.utils.html import format_html
+from django.templatetags.static import static
 from .forms import ContractAdminForm, LineItemAdminForm, MaterialAdminForm, OutboundItemAdminForm, ReceiptAdminForm, ShipmentAdminForm
 from .models import AuditEvent, Contract, CustomerProfile, LineItem, Material, OAFlow, OutboundItem, Receipt, Shipment
 from .geography import COUNTRIES, find_country
@@ -16,7 +17,7 @@ CUSTOMER_FIELDS = ("customer_category", "inquiry_source", "country", "industry",
 
 def versioned_script(filename):
     digest = hashlib.sha256((Path(__file__).parent / "static" / "contracts" / filename).read_bytes()).hexdigest()[:12]
-    return f"contracts/{filename}?v={digest}"
+    return f"{static(f'contracts/{filename}')}?v={digest}"
 
 
 def customer_key(name):

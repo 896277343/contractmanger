@@ -181,6 +181,8 @@ class WorkbookFieldTests(TestCase):
         self.assertContains(response, "contracts/line_totals.js")
         self.assertContains(response, "contracts/error_summary.js")
         self.assertContains(response, "contracts/customer_defaults.js")
+        self.assertContains(response, "/static/contracts/customer_defaults.js?v=")
+        self.assertNotContains(response, "customer_defaults.js%3F")
         page = response.content.decode()
         self.assertLess(page.index("其他业务信息"), page.index("OA及联系信息（点击展开）"))
         self.assertIn("collapse", ContractAdmin.fieldsets[-1][1]["classes"])
