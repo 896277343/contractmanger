@@ -206,6 +206,11 @@ class WorkbookFieldTests(TestCase):
         self.assertEqual(result["values"]["industry"], "新能源")
         self.assertEqual(result["values"]["business_type"], "内销")
         self.assertIs(result["values"]["customs_declared"], False)
+        data.pop("business_type")
+        response = self.client.post(url, data)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("业务类型", response.json()["error"])
+        self.assertNotIn("询盘来源", response.json()["error"])
 
     def test_desktop_download_requires_login_and_serves_versioned_exe(self):
         url = reverse("download_desktop_tool")

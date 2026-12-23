@@ -1,4 +1,6 @@
 from django.contrib import admin
+import hashlib
+from pathlib import Path
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.http import Http404, HttpResponseNotAllowed, JsonResponse
@@ -10,6 +12,11 @@ from .geography import COUNTRIES, find_country
 
 
 CUSTOMER_FIELDS = ("customer_category", "inquiry_source", "country", "industry", "business_type", "customs_declared")
+
+
+def versioned_script(filename):
+    digest = hashlib.sha256((Path(__file__).parent / "static" / "contracts" / filename).read_bytes()).hexdigest()[:12]
+    return f"contracts/{filename}?v={digest}"
 
 
 def customer_key(name):
@@ -115,7 +122,7 @@ class ContractAdmin(admin.ModelAdmin):
         ("OA及联系信息（点击展开）", {"fields": ("customer_contract_number", "oa_signer", "email", "source_filename", "source_sha256"), "classes": ("collapse",)}),
     )
     class Media:
-        js = ("contracts/country.js", "contracts/contract_defaults.js", "contracts/line_totals.js", "contracts/product_taxonomy.js", "contracts/inline_delete.js", "contracts/error_summary.js", "contracts/customer_defaults.js")
+        js = tuple(versioned_script(filename) for filename in ("country.js", "contract_defaults.js", "line_totals.js", "product_taxonomy.js", "inline_delete.js", "error_summary.js", "customer_defaults.js"))
         css = {"all": ("contracts/admin_fields.css",)}
     readonly_fields = ("continent",)
     list_display = ("contract_number", "oa_numbers_display", "customer_name", "salesperson", "signed_on", "country", "continent", "currency", "amount")
@@ -153,8 +160,13 @@ class ContractAdmin(admin.ModelAdmin):
         if request.method != "POST":
             return HttpResponseNotAllowed(["GET", "POST"])
         values = {field: request.POST.get(field, "").strip() for field in CUSTOMER_FIELDS if field != "customs_declared"}
-        if any(not value or len(value) > 100 for value in values.values()):
-            return JsonResponse({"error": "请先填写客户类别、询盘来源、国家、行业和业务类型"}, status=400)
+        labels = {field: str(CustomerProfile._meta.get_field(field).verbose_name) for field in CUSTOMER_FIELDS}
+        missing = [labels[field] for field, value in values.items() if not value]
+        if missing:
+            return JsonResponse({"error": "未收到以下字段：" + "、".join(missing) + "。若页面已填写，请强制刷新后重试。"}, status=400)
+        oversized = [labels[field] for field, value in values.items() if len(value) > 100]
+        if oversized:
+            return JsonResponse({"error": "字段过长：" + "、".join(oversized)}, status=400)
         customs = request.POST.get("customs_declared", "").lower()
         if values["business_type"] not in ("内销", "外销") or customs not in ("true", "false"):
             return JsonResponse({"error": "请选择有效业务类型及是否报关"}, status=400)

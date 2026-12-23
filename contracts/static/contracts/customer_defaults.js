@@ -2,6 +2,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const name = document.getElementById("id_customer_name");
   if (!name?.dataset.defaultsUrl) return;
   const fields = ["customer_category", "inquiry_source", "country", "industry", "business_type", "customs_declared"];
+  const labels = { customer_category: "客户类别", inquiry_source: "询盘来源", country: "国家", industry: "行业", business_type: "业务类型", customs_declared: "是否报关" };
   const inputs = Object.fromEntries(fields.map((field) => [field, document.getElementById(`id_${field}`)]));
   const touched = new Set();
   let applyingDefaults = false;
@@ -65,8 +66,9 @@ document.addEventListener("DOMContentLoaded", () => {
 
   button.addEventListener("click", async () => {
     const value = name.value.trim();
-    if (!value || fields.some((field) => !inputs[field]?.value.trim())) {
-      message.textContent = "请先填写客户名称及六项默认资料";
+    const missing = fields.filter((field) => !inputs[field]?.value.trim()).map((field) => labels[field]);
+    if (!value || missing.length) {
+      message.textContent = "请填写：" + [!value ? "客户公司名称" : "", ...missing].filter(Boolean).join("、");
       return;
     }
     const body = new URLSearchParams({ customer_name: value });
