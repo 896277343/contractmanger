@@ -631,6 +631,28 @@ class ImportTests(TestCase):
 
 
 class UpdateLogTests(TestCase):
+    def test_inline_immediate_delete_checks_owner_and_updates_totals(self):
+        owner = get_user_model().objects.create_user("delete-owner", password="safe-password-123", is_staff=True)
+        other = get_user_model().objects.create_user("delete-other", password="safe-password-123", is_staff=True)
+        owner.groups.add(Group.objects.get(name="业务员"))
+        other.groups.add(Group.objects.get(name="业务员"))
+        contract = Contract.objects.create(contract_number="DELETE-1", salesperson=owner)
+        line = LineItem.objects.create(contract=contract, position=1, product_name="仪表", line_amount=Decimal("100.00"))
+        material = Material.objects.create(contract=contract, position=1, name="配件", source_sha256="oa-source", source_position=1)
+        line_url = reverse("admin:contracts_contract_delete_inline", args=("line", contract.pk, line.pk))
+        material_url = reverse("admin:contracts_contract_delete_inline", args=("material", contract.pk, material.pk))
+        self.client.force_login(other)
+        self.assertEqual(self.client.post(line_url).status_code, 403)
+        self.client.force_login(owner)
+        self.assertEqual(self.client.get(line_url).status_code, 405)
+        self.assertEqual(self.client.post(line_url).status_code, 200)
+        self.assertFalse(LineItem.objects.filter(pk=line.pk).exists())
+        contract.refresh_from_db()
+        self.assertIsNone(contract.amount)
+        self.assertEqual(self.client.post(material_url).status_code, 200)
+        self.assertFalse(Material.objects.filter(pk=material.pk).exists())
+        self.assertEqual(AuditEvent.objects.filter(contract=contract, action__endswith="删除").count(), 2)
+
     def test_salesperson_can_view_oa_material_in_contract_admin(self):
         user = get_user_model().objects.create_user("material_sales", password="safe-password-123", is_staff=True)
         user.groups.add(Group.objects.get(name="业务员"))

@@ -1,4 +1,9 @@
 from django.contrib import admin
+from django.core.exceptions import PermissionDenied
+from django.db import transaction
+from django.http import Http404, HttpResponseNotAllowed, JsonResponse
+from django.urls import path, reverse
+from django.utils.html import format_html
 from .forms import ContractAdminForm, LineItemAdminForm, MaterialAdminForm, OutboundItemAdminForm, ReceiptAdminForm, ShipmentAdminForm
 from .models import AuditEvent, Contract, LineItem, Material, OAFlow, OutboundItem, Receipt, Shipment
 
@@ -14,18 +19,37 @@ def field_changes(instance, fields, old=None):
     return "；".join(changes)
 
 
+def inline_delete_button(kind, obj):
+    if not obj or not obj.pk:
+        return ""
+    url = reverse("admin:contracts_contract_delete_inline", args=(kind, obj.contract_id, obj.pk))
+    return format_html('<button type="button" class="button inline-delete-now" data-url="{}">立即删除</button>', url)
+
+
 class LineInline(admin.TabularInline):
     model = LineItem
     form = LineItemAdminForm
     extra = 0
-    fields = ("position", "product_name", "product_category", "product_subcategory", "model", "supplier", "purchase_price", "quantity", "unit", "sale_price", "line_amount", "notes")
+    fields = ("position", "product_name", "product_category", "product_subcategory", "model", "supplier", "purchase_price", "quantity", "unit", "sale_price", "line_amount", "notes", "delete_now")
+    readonly_fields = ("delete_now",)
+    can_delete = False
+
+    @admin.display(description="操作")
+    def delete_now(self, obj):
+        return inline_delete_button("line", obj)
 
 
 class MaterialInline(admin.TabularInline):
     model = Material
     form = MaterialAdminForm
     extra = 0
-    fields = ("position", "code", "name", "specification", "quantity", "unit", "technical_parameters", "supply_requirement", "stock_status", "production_order")
+    fields = ("position", "code", "name", "specification", "quantity", "unit", "technical_parameters", "supply_requirement", "stock_status", "production_order", "delete_now")
+    readonly_fields = ("delete_now",)
+    can_delete = False
+
+    @admin.display(description="操作")
+    def delete_now(self, obj):
+        return inline_delete_button("material", obj)
 
 
 class OutboundInline(admin.TabularInline):
@@ -77,7 +101,7 @@ class ContractAdmin(admin.ModelAdmin):
         ("OA及联系信息（点击展开）", {"fields": ("customer_contract_number", "oa_signer", "email", "source_filename", "source_sha256"), "classes": ("collapse",)}),
     )
     class Media:
-        js = ("contracts/country.js", "contracts/contract_defaults.js", "contracts/line_totals.js", "contracts/product_taxonomy.js")
+        js = ("contracts/country.js", "contracts/contract_defaults.js", "contracts/line_totals.js", "contracts/product_taxonomy.js", "contracts/inline_delete.js")
         css = {"all": ("contracts/admin_fields.css",)}
     readonly_fields = ("continent",)
     list_display = ("contract_number", "oa_numbers_display", "customer_name", "salesperson", "signed_on", "country", "continent", "currency", "amount")
@@ -85,6 +109,34 @@ class ContractAdmin(admin.ModelAdmin):
     search_fields = ("contract_number", "oa_number", "oa_flows__number", "customer_name", "salesperson__username")
     inlines = [ReceiptInline, ShipmentInline, LineInline, MaterialInline, OutboundInline, AuditEventInline, OAFlowInline]
     actions = None
+
+    def get_urls(self):
+        custom = [path("<str:kind>/<int:contract_id>/<int:row_id>/delete-inline/", self.admin_site.admin_view(self.delete_inline_view), name="contracts_contract_delete_inline")]
+        return custom + super().get_urls()
+
+    def delete_inline_view(self, request, kind, contract_id, row_id):
+        if request.method != "POST":
+            return HttpResponseNotAllowed(["POST"])
+        model = {"line": LineItem, "material": Material}.get(kind)
+        if model is None:
+            raise Http404("未知明细类型")
+        contract = Contract.objects.filter(pk=contract_id).first()
+        if contract is None:
+            raise Http404("合同不存在")
+        if not self.has_change_permission(request, contract):
+            raise PermissionDenied
+        with transaction.atomic():
+            row = model.objects.filter(pk=row_id, contract_id=contract_id).first()
+            if row is None:
+                raise Http404("明细不存在")
+            if kind == "line":
+                label = row.product_name or row.model or f"行号 {row.position}"
+            else:
+                label = row.name or row.code or f"行号 {row.position}"
+            detail = f"{model._meta.verbose_name} #{row.pk}；行号 {row.position}；{label}；立即删除，可重新同步 OA 补回"
+            row.delete()
+            AuditEvent.objects.create(contract=contract, actor=request.user, action=f"{model._meta.verbose_name}删除", detail=detail)
+        return JsonResponse({"deleted": True})
 
     def get_fields(self, request, obj=None):
         fields = list(super().get_fields(request, obj))
