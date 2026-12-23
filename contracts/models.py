@@ -63,6 +63,8 @@ class CustomerProfile(models.Model):
     inquiry_source = models.CharField("询盘来源", max_length=100, blank=True)
     country = models.CharField("国家/地区", max_length=100, blank=True)
     industry = models.CharField("行业", max_length=100, blank=True)
+    business_type = models.CharField("业务类型", max_length=30, blank=True)
+    customs_declared = models.BooleanField("是否报关", null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
 
 
@@ -99,6 +101,21 @@ class LineItem(models.Model):
 
     class Meta:
         ordering = ["position", "id"]
+
+
+def is_oa_subtotal_line(line):
+    """Recognize the old parser's OA amount-only subtotal rows conservatively."""
+    return bool(
+        line.oa_source_sha256
+        and line.oa_source_position is not None
+        and line.line_amount is not None
+        and not any((
+            line.product_name, line.product_category, line.product_subcategory,
+            line.model, line.supplier, line.purchase_price is not None,
+            line.quantity is not None, line.unit, line.sale_price is not None,
+            line.notes,
+        ))
+    )
 
 
 def refresh_contract_line_totals(contract_id):

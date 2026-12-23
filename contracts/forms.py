@@ -72,7 +72,7 @@ class ContractAdminForm(forms.ModelForm):
         self.fields["customs_declared"].required = True
         self.fields["country"].help_text = "输入国家拼音、英文名称或两位代码（如 taiguo、Thailand、TH），选中后填写英文国名。"
         self.fields["customer_name"].widget.attrs["data-defaults-url"] = reverse("admin:contracts_contract_customer_defaults")
-        self.fields["customer_name"].help_text = "输入已有客户名称，可自动带出客户类别、询盘来源、国家和行业；确认后可保存为该客户的默认资料。"
+        self.fields["customer_name"].help_text = "读取或保存客户类别、询盘来源、国家、行业、业务类型及是否报关。OA 已填好名称时，点击“读取客户默认资料”，核对后保存合同。"
         self.fields["business_type"].help_text = "默认外销（正式报关）；内销业务请自行改选。"
         self.fields["payment_method"].help_text = "默认公账；通过阿里或私账收款时请改选对应方式。"
         self.fields["customer_category"].help_text = "默认最终用户；经销商、代理商等请按实际情况改选。"

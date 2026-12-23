@@ -9,7 +9,7 @@ from .models import AuditEvent, Contract, CustomerProfile, LineItem, Material, O
 from .geography import COUNTRIES, find_country
 
 
-CUSTOMER_FIELDS = ("customer_category", "inquiry_source", "country", "industry")
+CUSTOMER_FIELDS = ("customer_category", "inquiry_source", "country", "industry", "business_type", "customs_declared")
 
 
 def customer_key(name):
@@ -85,7 +85,13 @@ class OAFlowInline(admin.TabularInline):
     model = OAFlow
     extra = 0
     classes = ("collapse",)
-    readonly_fields = ("source", "created_at")
+    fields = ("number", "source", "created_at", "delete_now")
+    readonly_fields = ("source", "created_at", "delete_now")
+    can_delete = False
+
+    @admin.display(description="操作")
+    def delete_now(self, obj):
+        return inline_delete_button("flow", obj)
 
 
 class AuditEventInline(admin.TabularInline):
@@ -136,15 +142,23 @@ class ContractAdmin(admin.ModelAdmin):
             profile = CustomerProfile.objects.filter(name_key=key).first()
             if profile:
                 return JsonResponse({"found": True, "source": "客户默认资料", "values": {field: getattr(profile, field) for field in CUSTOMER_FIELDS}})
-            previous = Contract.objects.filter(customer_name__iexact=name).order_by("-updated_at", "-pk").first()
+            previous = self.get_queryset(request).filter(customer_name__iexact=name)
+            current_id = request.GET.get("contract_id", "")
+            if current_id.isdigit():
+                previous = previous.exclude(pk=int(current_id))
+            previous = previous.order_by("-updated_at", "-pk").first()
             if previous:
                 return JsonResponse({"found": True, "source": "已有合同", "values": {field: getattr(previous, field) for field in CUSTOMER_FIELDS}})
             return JsonResponse({"found": False})
         if request.method != "POST":
             return HttpResponseNotAllowed(["GET", "POST"])
-        values = {field: request.POST.get(field, "").strip() for field in CUSTOMER_FIELDS}
+        values = {field: request.POST.get(field, "").strip() for field in CUSTOMER_FIELDS if field != "customs_declared"}
         if any(not value or len(value) > 100 for value in values.values()):
-            return JsonResponse({"error": "请先填写客户类别、询盘来源、国家和行业"}, status=400)
+            return JsonResponse({"error": "请先填写客户类别、询盘来源、国家、行业和业务类型"}, status=400)
+        customs = request.POST.get("customs_declared", "").lower()
+        if values["business_type"] not in ("内销", "外销") or customs not in ("true", "false"):
+            return JsonResponse({"error": "请选择有效业务类型及是否报关"}, status=400)
+        values["customs_declared"] = customs == "true"
         code = find_country(values["country"])
         if not code:
             return JsonResponse({"error": "请选择有效国家"}, status=400)
@@ -155,7 +169,7 @@ class ContractAdmin(admin.ModelAdmin):
     def delete_inline_view(self, request, kind, contract_id, row_id):
         if request.method != "POST":
             return HttpResponseNotAllowed(["POST"])
-        model = {"line": LineItem, "material": Material}.get(kind)
+        model = {"line": LineItem, "material": Material, "flow": OAFlow}.get(kind)
         if model is None:
             raise Http404("未知明细类型")
         contract = Contract.objects.filter(pk=contract_id).first()
@@ -169,10 +183,15 @@ class ContractAdmin(admin.ModelAdmin):
                 raise Http404("明细不存在")
             if kind == "line":
                 label = row.product_name or row.model or f"行号 {row.position}"
-            else:
+            elif kind == "material":
                 label = row.name or row.code or f"行号 {row.position}"
-            detail = f"{model._meta.verbose_name} #{row.pk}；行号 {row.position}；{label}；立即删除，可重新同步 OA 补回"
+            else:
+                label = row.number
+            detail = f"{model._meta.verbose_name} #{row.pk}；{label}；立即删除，可重新同步 OA 补回"
             row.delete()
+            if kind == "flow" and contract.oa_number == row.number:
+                contract.oa_number = contract.oa_flows.order_by("created_at", "id").values_list("number", flat=True).first()
+                contract.save(update_fields=["oa_number", "updated_at"])
             AuditEvent.objects.create(contract=contract, actor=request.user, action=f"{model._meta.verbose_name}删除", detail=detail)
         return JsonResponse({"deleted": True})
 

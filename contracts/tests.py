@@ -12,13 +12,13 @@ from pathlib import Path
 import json
 from unittest import skipUnless
 from unittest.mock import patch
-from io import BytesIO
+from io import BytesIO, StringIO
 from zipfile import ZipFile
 from decimal import Decimal
 from datetime import timedelta
 from types import SimpleNamespace
 from openpyxl import load_workbook
-from .models import AuditEvent, Contract, CustomerProfile, LineItem, Material, OAFlow, OutboundItem, Receipt, Shipment
+from .models import AuditEvent, Contract, CustomerProfile, LineItem, Material, OAFlow, OutboundItem, Receipt, Shipment, is_oa_subtotal_line
 from .admin import ContractAdmin, OAFlowInline, ReceiptInline, ShipmentInline, AuditEventInline, LineInline
 from .forms import ContractAdminForm, LineItemAdminForm, MaterialAdminForm, OutboundItemAdminForm, ReceiptAdminForm, ShipmentAdminForm, three_months_after
 from .currency import conversion
@@ -191,11 +191,12 @@ class WorkbookFieldTests(TestCase):
         user = get_user_model().objects.create_superuser("customer-defaults-admin", password="safe-password-123")
         self.client.force_login(user)
         url = reverse("admin:contracts_contract_customer_defaults")
-        Contract.objects.create(contract_number="CUSTOMER-1", salesperson=user, customer_name="Existing Ltd", customer_category="最终用户", inquiry_source="谷歌", country="Germany", industry="电力与电气")
+        previous = Contract.objects.create(contract_number="CUSTOMER-1", salesperson=user, customer_name="Existing Ltd", customer_category="最终用户", inquiry_source="谷歌", country="Germany", industry="电力与电气")
         existing = self.client.get(url, {"customer_name": "Existing Ltd"}).json()
         self.assertEqual(existing["source"], "已有合同")
         self.assertEqual(existing["values"]["country"], "Germany")
-        data = {"customer_name": " Example Ltd ", "customer_category": "经销商", "inquiry_source": "展会", "country": "TH", "industry": "新能源"}
+        self.assertFalse(self.client.get(url, {"customer_name": "Existing Ltd", "contract_id": previous.pk}).json()["found"])
+        data = {"customer_name": " Example Ltd ", "customer_category": "经销商", "inquiry_source": "展会", "country": "TH", "industry": "新能源", "business_type": "内销", "customs_declared": "false"}
         self.assertEqual(self.client.post(url, data).status_code, 200)
         profile = CustomerProfile.objects.get(name_key="example ltd")
         self.assertEqual(profile.country, "Thailand")
@@ -203,6 +204,8 @@ class WorkbookFieldTests(TestCase):
         self.assertTrue(result["found"])
         self.assertEqual(result["values"]["customer_category"], "经销商")
         self.assertEqual(result["values"]["industry"], "新能源")
+        self.assertEqual(result["values"]["business_type"], "内销")
+        self.assertIs(result["values"]["customs_declared"], False)
 
     def test_desktop_download_requires_login_and_serves_versioned_exe(self):
         url = reverse("download_desktop_tool")
@@ -374,6 +377,21 @@ class ImportTests(TestCase):
         contract.refresh_from_db()
         self.assertEqual(contract.amount, Decimal("2000"))
         self.assertIn("移除误导入的小计行：2", AuditEvent.objects.filter(contract=contract, action="补充OA详情").first().detail)
+
+    def test_cleanup_command_previews_only_amount_only_oa_rows(self):
+        from django.core.management import call_command
+
+        contract = Contract.objects.create(contract_number="ZY-001", salesperson=self.user)
+        ghost = LineItem.objects.create(contract=contract, position=2, line_amount=Decimal("2000"), oa_source_sha256="old-oa-hash", oa_source_position=2)
+        LineItem.objects.create(contract=contract, position=3, line_amount=Decimal("100"))
+        named = LineItem.objects.create(contract=contract, position=4, product_name="运费", line_amount=Decimal("20"), oa_source_sha256="other-oa-hash", oa_source_position=4)
+        self.assertTrue(is_oa_subtotal_line(ghost))
+        self.assertFalse(is_oa_subtotal_line(named))
+        output = StringIO()
+        call_command("cleanup_oa_subtotals", stdout=output)
+        self.assertIn(f"Line item #{ghost.pk}", output.getvalue())
+        self.assertIn("候选错误行：1 条", output.getvalue())
+        self.assertEqual(contract.items.count(), 3)
 
     def test_zip_import_reads_html_and_ignores_attachments(self):
         buffer = BytesIO()
@@ -676,6 +694,24 @@ class ImportTests(TestCase):
 
 
 class UpdateLogTests(TestCase):
+    def test_oa_flow_immediate_delete_updates_primary_number(self):
+        owner = get_user_model().objects.create_superuser("flow-delete-admin", password="safe-password-123")
+        contract = Contract.objects.create(contract_number="FLOW-DELETE-1", salesperson=owner, oa_number="240074")
+        first = OAFlow.objects.create(contract=contract, number="240074", source="OA导入")
+        second = OAFlow.objects.create(contract=contract, number="240075", source="OA导入")
+        self.client.force_login(owner)
+        url = reverse("admin:contracts_contract_delete_inline", args=("flow", contract.pk, first.pk))
+        self.assertEqual(self.client.get(url).status_code, 405)
+        self.assertEqual(self.client.post(url).status_code, 200)
+        contract.refresh_from_db()
+        self.assertEqual(contract.oa_number, "240075")
+        self.assertEqual(list(contract.oa_flows.values_list("number", flat=True)), ["240075"])
+        self.assertTrue(AuditEvent.objects.filter(contract=contract, action__endswith="删除", detail__contains="240074").exists())
+        last_url = reverse("admin:contracts_contract_delete_inline", args=("flow", contract.pk, second.pk))
+        self.assertEqual(self.client.post(last_url).status_code, 200)
+        contract.refresh_from_db()
+        self.assertIsNone(contract.oa_number)
+
     def test_inline_immediate_delete_checks_owner_and_updates_totals(self):
         owner = get_user_model().objects.create_user("delete-owner", password="safe-password-123", is_staff=True)
         other = get_user_model().objects.create_user("delete-other", password="safe-password-123", is_staff=True)

@@ -19,7 +19,7 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 from django.views.decorators.debug import sensitive_post_parameters
-from .models import AuditEvent, Contract, LineItem, Material, OAFlow, OutboundItem, Receipt, Shipment
+from .models import AuditEvent, Contract, LineItem, Material, OAFlow, OutboundItem, Receipt, Shipment, is_oa_subtotal_line
 from .parser import extract_oa_html, parse_oa, usable_contract_number
 from .excel_import import parse_workbook
 from .workflow_import import parse_workflow_xls
@@ -128,7 +128,7 @@ def remove_oa_subtotal_lines(contract, items):
     for line in contract.items.exclude(oa_source_sha256=""):
         if line.position in valid_positions:
             continue
-        if any((line.product_name, line.model, line.quantity is not None, line.unit, line.sale_price is not None, line.notes)):
+        if not is_oa_subtotal_line(line):
             continue
         removed.append(line.position)
         line.delete()
