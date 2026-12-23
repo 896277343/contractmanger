@@ -56,6 +56,16 @@ class Contract(models.Model):
         return ", ".join(flow.number for flow in self.oa_flows.all()) or self.oa_number or ""
 
 
+class CustomerProfile(models.Model):
+    name_key = models.CharField(max_length=200, unique=True)
+    customer_name = models.CharField("客户公司名称", max_length=200)
+    customer_category = models.CharField("客户类别", max_length=100, blank=True)
+    inquiry_source = models.CharField("询盘来源", max_length=100, blank=True)
+    country = models.CharField("国家/地区", max_length=100, blank=True)
+    industry = models.CharField("行业", max_length=100, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
 class OAFlow(models.Model):
     contract = models.ForeignKey(Contract, on_delete=models.CASCADE, related_name="oa_flows")
     number = models.CharField("OA流水号", max_length=40)

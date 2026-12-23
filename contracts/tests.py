@@ -18,7 +18,7 @@ from decimal import Decimal
 from datetime import timedelta
 from types import SimpleNamespace
 from openpyxl import load_workbook
-from .models import AuditEvent, Contract, LineItem, Material, OAFlow, OutboundItem, Receipt, Shipment
+from .models import AuditEvent, Contract, CustomerProfile, LineItem, Material, OAFlow, OutboundItem, Receipt, Shipment
 from .admin import ContractAdmin, OAFlowInline, ReceiptInline, ShipmentInline, AuditEventInline, LineInline
 from .forms import ContractAdminForm, LineItemAdminForm, MaterialAdminForm, OutboundItemAdminForm, ReceiptAdminForm, ShipmentAdminForm, three_months_after
 from .currency import conversion
@@ -149,6 +149,16 @@ class WorkbookFieldTests(TestCase):
         contract.refresh_from_db()
         self.assertEqual(contract.amount, Decimal("2.01"))
 
+    def test_invalid_line_keeps_selected_categories_for_correction(self):
+        form = LineItemAdminForm(data={
+            "position": "1", "model": "M-1", "quantity": "not-a-number",
+            "product_category": "自营仪表", "product_subcategory": "便携仪表",
+        })
+        self.assertFalse(form.is_valid())
+        self.assertEqual(form["product_category"].value(), "自营仪表")
+        self.assertEqual(form["product_subcategory"].value(), "便携仪表")
+        self.assertIn('value="便携仪表" selected', str(form["product_subcategory"]))
+
     def test_model_keyword_matches_category_without_overriding_purchased_choice(self):
         from .product_taxonomy import match_model
         self.assertEqual(match_model("X-PGAS-100"), "便携仪表")
@@ -170,11 +180,29 @@ class WorkbookFieldTests(TestCase):
         self.assertContains(response, 'name="amount"')
         self.assertContains(response, "contracts/line_totals.js")
         self.assertContains(response, "contracts/error_summary.js")
+        self.assertContains(response, "contracts/customer_defaults.js")
         page = response.content.decode()
         self.assertLess(page.index("其他业务信息"), page.index("OA及联系信息（点击展开）"))
         self.assertIn("collapse", ContractAdmin.fieldsets[-1][1]["classes"])
         self.assertEqual(ContractAdminForm().fields["notes"].widget.attrs["rows"], 1)
         self.assertNotIn('name="items-0-oa_source_sha256"', page)
+
+    def test_customer_defaults_can_be_saved_and_reused(self):
+        user = get_user_model().objects.create_superuser("customer-defaults-admin", password="safe-password-123")
+        self.client.force_login(user)
+        url = reverse("admin:contracts_contract_customer_defaults")
+        Contract.objects.create(contract_number="CUSTOMER-1", salesperson=user, customer_name="Existing Ltd", customer_category="最终用户", inquiry_source="谷歌", country="Germany", industry="电力与电气")
+        existing = self.client.get(url, {"customer_name": "Existing Ltd"}).json()
+        self.assertEqual(existing["source"], "已有合同")
+        self.assertEqual(existing["values"]["country"], "Germany")
+        data = {"customer_name": " Example Ltd ", "customer_category": "经销商", "inquiry_source": "展会", "country": "TH", "industry": "新能源"}
+        self.assertEqual(self.client.post(url, data).status_code, 200)
+        profile = CustomerProfile.objects.get(name_key="example ltd")
+        self.assertEqual(profile.country, "Thailand")
+        result = self.client.get(url, {"customer_name": "Example Ltd"}).json()
+        self.assertTrue(result["found"])
+        self.assertEqual(result["values"]["customer_category"], "经销商")
+        self.assertEqual(result["values"]["industry"], "新能源")
 
     def test_desktop_download_requires_login_and_serves_versioned_exe(self):
         url = reverse("download_desktop_tool")

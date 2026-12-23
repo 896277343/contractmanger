@@ -25,15 +25,18 @@ document.addEventListener("DOMContentLoaded", () => {
     };
   }
 
-  function filter(row) {
+  function filter(row, clearInvalid = false) {
     const { category, subcategory } = fields(row);
     if (!category || !subcategory) return;
     const allowed = categories[category.value];
     for (const option of subcategory.options) {
-      option.hidden = !!allowed && !!option.value && !allowed.includes(option.value);
+      // Keep the submitted selection visible after a failed save, so it can
+      // be corrected without asking the user to fill the row again.
+      option.hidden = !!allowed && !!option.value && !allowed.includes(option.value)
+        && (clearInvalid || !option.selected);
       option.disabled = option.hidden;
     }
-    if (subcategory.selectedOptions[0]?.disabled) subcategory.value = "";
+    if (clearInvalid && subcategory.selectedOptions[0]?.disabled) subcategory.value = "";
   }
 
   function match(model) {
@@ -50,12 +53,12 @@ document.addEventListener("DOMContentLoaded", () => {
     const row = event.target.closest("tr.form-row");
     if (!row) return;
     const { category, subcategory, model } = fields(row);
-    if (event.target === category) filter(row);
+    if (event.target === category) filter(row, true);
     if (event.target !== model || !subcategory) return;
     const matched = match(model.value);
     if (!matched) return;
     const owners = Object.keys(categories).filter((name) => categories[name].includes(matched));
-    if (!owners.includes(category.value) && owners.length === 1) category.value = owners[0];
+    if (!owners.includes(category.value)) category.value = owners.length === 1 ? owners[0] : "";
     filter(row);
     subcategory.value = matched;
     subcategory.dispatchEvent(new Event("change", { bubbles: true }));

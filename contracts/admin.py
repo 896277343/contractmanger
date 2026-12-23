@@ -5,7 +5,15 @@ from django.http import Http404, HttpResponseNotAllowed, JsonResponse
 from django.urls import path, reverse
 from django.utils.html import format_html
 from .forms import ContractAdminForm, LineItemAdminForm, MaterialAdminForm, OutboundItemAdminForm, ReceiptAdminForm, ShipmentAdminForm
-from .models import AuditEvent, Contract, LineItem, Material, OAFlow, OutboundItem, Receipt, Shipment
+from .models import AuditEvent, Contract, CustomerProfile, LineItem, Material, OAFlow, OutboundItem, Receipt, Shipment
+from .geography import COUNTRIES, find_country
+
+
+CUSTOMER_FIELDS = ("customer_category", "inquiry_source", "country", "industry")
+
+
+def customer_key(name):
+    return " ".join(name.split()).casefold()
 
 
 def field_changes(instance, fields, old=None):
@@ -101,7 +109,7 @@ class ContractAdmin(admin.ModelAdmin):
         ("OA及联系信息（点击展开）", {"fields": ("customer_contract_number", "oa_signer", "email", "source_filename", "source_sha256"), "classes": ("collapse",)}),
     )
     class Media:
-        js = ("contracts/country.js", "contracts/contract_defaults.js", "contracts/line_totals.js", "contracts/product_taxonomy.js", "contracts/inline_delete.js", "contracts/error_summary.js")
+        js = ("contracts/country.js", "contracts/contract_defaults.js", "contracts/line_totals.js", "contracts/product_taxonomy.js", "contracts/inline_delete.js", "contracts/error_summary.js", "contracts/customer_defaults.js")
         css = {"all": ("contracts/admin_fields.css",)}
     readonly_fields = ("continent",)
     list_display = ("contract_number", "oa_numbers_display", "customer_name", "salesperson", "signed_on", "country", "continent", "currency", "amount")
@@ -111,8 +119,38 @@ class ContractAdmin(admin.ModelAdmin):
     actions = None
 
     def get_urls(self):
-        custom = [path("<str:kind>/<int:contract_id>/<int:row_id>/delete-inline/", self.admin_site.admin_view(self.delete_inline_view), name="contracts_contract_delete_inline")]
+        custom = [
+            path("customer-defaults/", self.admin_site.admin_view(self.customer_defaults_view), name="contracts_contract_customer_defaults"),
+            path("<str:kind>/<int:contract_id>/<int:row_id>/delete-inline/", self.admin_site.admin_view(self.delete_inline_view), name="contracts_contract_delete_inline"),
+        ]
         return custom + super().get_urls()
+
+    def customer_defaults_view(self, request):
+        if not (self.has_add_permission(request) or self.has_change_permission(request)):
+            raise PermissionDenied
+        name = (request.POST.get("customer_name", "") if request.method == "POST" else request.GET.get("customer_name", "")).strip()
+        if not name or len(name) > 200:
+            return JsonResponse({"error": "请先填写客户公司名称"}, status=400)
+        key = customer_key(name)
+        if request.method == "GET":
+            profile = CustomerProfile.objects.filter(name_key=key).first()
+            if profile:
+                return JsonResponse({"found": True, "source": "客户默认资料", "values": {field: getattr(profile, field) for field in CUSTOMER_FIELDS}})
+            previous = Contract.objects.filter(customer_name__iexact=name).order_by("-updated_at", "-pk").first()
+            if previous:
+                return JsonResponse({"found": True, "source": "已有合同", "values": {field: getattr(previous, field) for field in CUSTOMER_FIELDS}})
+            return JsonResponse({"found": False})
+        if request.method != "POST":
+            return HttpResponseNotAllowed(["GET", "POST"])
+        values = {field: request.POST.get(field, "").strip() for field in CUSTOMER_FIELDS}
+        if any(not value or len(value) > 100 for value in values.values()):
+            return JsonResponse({"error": "请先填写客户类别、询盘来源、国家和行业"}, status=400)
+        code = find_country(values["country"])
+        if not code:
+            return JsonResponse({"error": "请选择有效国家"}, status=400)
+        values["country"] = COUNTRIES[code]["name"]
+        CustomerProfile.objects.update_or_create(name_key=key, defaults={"customer_name": name, **values})
+        return JsonResponse({"saved": True, "values": values})
 
     def delete_inline_view(self, request, kind, contract_id, row_id):
         if request.method != "POST":

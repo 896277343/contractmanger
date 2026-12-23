@@ -27,3 +27,5 @@
 #contract-error-summary li { margin: 5px 0; }
 #contract-error-summary a { color: #83101c; text-decoration: underline; }
 #content-main .contract-error-target { outline: 2px solid #c61928; outline-offset: 2px; }
+.customer-defaults-save { margin-left: 8px; }
+.customer-defaults-message { margin-left: 8px; color: #34724b; }
