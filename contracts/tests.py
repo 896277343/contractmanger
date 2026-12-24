@@ -751,6 +751,24 @@ class ImportTests(TestCase):
 
 
 class UpdateLogTests(TestCase):
+    def test_salesperson_cannot_change_imported_sale_price(self):
+        owner = get_user_model().objects.create_user("price-owner", is_staff=True)
+        owner.groups.add(Group.objects.get(name="业务员"))
+        contract = Contract.objects.create(contract_number="PRICE-1", salesperson=owner)
+        line = LineItem.objects.create(contract=contract, position=1, model="M-1", product_category="自营仪表", product_subcategory="便携仪表", quantity=2, sale_price=Decimal("100"))
+        request = RequestFactory().post("/")
+        request.user = owner
+        inline = LineInline(Contract, admin.site)
+        formset = inline.get_formset(request, contract)
+        form = formset.form(data={"position": "1", "model": "M-1", "product_category": "自营仪表", "product_subcategory": "便携仪表", "quantity": "2", "sale_price": "1"}, instance=line)
+        self.assertTrue(form.fields["sale_price"].disabled)
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.cleaned_data["sale_price"], Decimal("100"))
+        self.assertEqual(form.cleaned_data["line_amount"], Decimal("200"))
+        manager = get_user_model().objects.create_superuser("price-manager", password="safe-password-123")
+        request.user = manager
+        self.assertFalse(inline.get_formset(request, contract).form().fields["sale_price"].disabled)
+
     def test_contract_delete_permission_and_confirmation(self):
         owner = get_user_model().objects.create_user("delete-contract-owner", is_staff=True)
         other = get_user_model().objects.create_user("delete-contract-other", is_staff=True)

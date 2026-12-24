@@ -66,6 +66,22 @@ class LineInline(admin.TabularInline):
             fields.remove("delete_now")
         return fields
 
+    def get_formset(self, request, obj=None, **kwargs):
+        formset = super().get_formset(request, obj, **kwargs)
+        if can_manage_line_rows(request.user):
+            return formset
+        base_form = formset.form
+
+        class ImportedPriceForm(base_form):
+            def __init__(self, *args, **form_kwargs):
+                super().__init__(*args, **form_kwargs)
+                if "sale_price" in self.fields:
+                    self.fields["sale_price"].disabled = True
+                    self.fields["sale_price"].help_text = "使用导入的销售单价；如需调整，请联系管理员。"
+
+        formset.form = ImportedPriceForm
+        return formset
+
     @admin.display(description="操作")
     def delete_now(self, obj):
         return inline_delete_button("line", obj)
