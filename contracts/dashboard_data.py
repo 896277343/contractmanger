@@ -60,6 +60,8 @@ def receipt_balance(contract):
 
 def link(params, **changes):
     values = {key: value for key, value in params.items() if value not in (None, "")}
+    if "detail" in changes and "detail_currency" not in changes:
+        values.pop("detail_currency", None)
     values.update(changes)
     return "?" + urlencode(values)
 
@@ -184,6 +186,8 @@ def build_dashboard(user, params):
         rated_total = sum((c.amount for c, (_, remaining, _) in balances if remaining is not None), Decimal())
         due = sum((remaining for _, (_, remaining, _) in balances if remaining is not None), Decimal())
         currency_cards.append({"name": cur, "total": money(totals[cur]), "count": len(counts[cur]), "received": money(received), "due": money(due), "due_unrated": sum(1 for _, (_, remaining, _) in balances if remaining is None), "rate": max(0, min(100, round(float((rated_total - due) / rated_total * 100)))) if rated_total > 0 else None, "raw_total": totals[cur], "url": link(params, detail="currency", detail_value=cur, month="") + "#contract-list", "trend_url": link(params, currency=cur, month="", detail="", detail_value="")})
+        for mode in ("paid", "due", "due_unrated"):
+            currency_cards[-1][f"{mode}_url"] = link(params, detail=mode, detail_currency=cur, detail_value="", month="") + "#contract-list"
     received_same_rmb = Decimal()
     due_rmb = Decimal()
     cross_currency_receipts = 0
@@ -283,7 +287,12 @@ def build_dashboard(user, params):
     elif metric == "signed" and detail_mode in ("paid", "due", "cross", "due_unrated"):
         detail_map = {"paid": paid_details, "due": due_details, "cross": cross_details, "due_unrated": due_unrated_details}[detail_mode]
         detail = [c for c in detail if c.pk in detail_map]
+        detail_currency = params.get("detail_currency", "")
+        if detail_currency:
+            detail = [c for c in detail if normalized_currency(c.currency) == detail_currency]
         detail_title = {"paid": "同币种已收组成", "due": "待收款组成", "cross": "跨币种收款明细", "due_unrated": "待收未计入合同"}[detail_mode]
+        if detail_currency:
+            detail_title = f"{detail_currency} · {detail_title}"
         detail_extra_label = {"paid": "已收金额", "due": "待收金额", "cross": "跨币种收款", "due_unrated": "未计入原因"}[detail_mode]
         for c in detail:
             c.detail_value_display = detail_map[c.pk]

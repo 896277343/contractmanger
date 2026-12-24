@@ -58,6 +58,8 @@ class ContractAdminForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        if not self.fields:
+            return
         for name in ("business_type", "customer_category", "inquiry_source", "currency", "industry", "payment_method", "progress"):
             current = getattr(self.instance, name, "")
             if name == "customer_category" and current == "自行开发":
@@ -121,6 +123,8 @@ class LineItemAdminForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        if not self.fields:
+            return
         for name in ("product_category", "product_subcategory"):
             self.fields[name] = choice_field(LineItem._meta.get_field(name), OPTIONS[name], getattr(self.instance, name, ""))
             self.fields[name].required = False
@@ -195,6 +199,8 @@ class ReceiptAdminForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        if not self.fields:
+            return
         self.fields["currency"] = choice_field(Receipt._meta.get_field("currency"), OPTIONS["currency"], getattr(self.instance, "currency", ""))
         self.fields["currency"].required = False
 

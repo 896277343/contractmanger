@@ -725,6 +725,36 @@ class ImportTests(TestCase):
 
 
 class UpdateLogTests(TestCase):
+    def test_contract_delete_permission_and_confirmation(self):
+        owner = get_user_model().objects.create_user("delete-contract-owner", is_staff=True)
+        other = get_user_model().objects.create_user("delete-contract-other", is_staff=True)
+        owner.groups.add(Group.objects.get(name="业务员"))
+        other.groups.add(Group.objects.get(name="业务员"))
+        contract = Contract.objects.create(contract_number="DELETE-CONTRACT-1", salesperson=owner)
+        AuditEvent.objects.create(contract=contract, actor=owner, action="导入")
+        url = reverse("admin:contracts_contract_delete", args=(contract.pk,))
+        self.client.force_login(other)
+        self.assertIn(self.client.get(url).status_code, (302, 403, 404))
+        self.client.force_login(owner)
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.context["perms_lacking"])
+        self.assertTrue(Contract.objects.filter(pk=contract.pk).exists())
+
+    def test_leader_can_open_readonly_contract_without_delete_permission(self):
+        leader = get_user_model().objects.create_user("boss-view", is_staff=True)
+        leader.groups.add(Group.objects.get(name="领导"))
+        owner = get_user_model().objects.create_user("boss-view-owner")
+        contract = Contract.objects.create(contract_number="BOSS-VIEW-1", salesperson=owner)
+        LineItem.objects.create(contract=contract, product_name="仪表")
+        Receipt.objects.create(contract=contract, amount=100)
+        self.client.force_login(leader)
+        response = self.client.get(reverse("admin:contracts_contract_change", args=(contract.pk,)))
+        self.assertEqual(response.status_code, 200)
+        request = RequestFactory().get("/")
+        request.user = leader
+        self.assertFalse(ContractAdmin(Contract, admin.site).has_delete_permission(request, contract))
+
     def test_oa_flow_immediate_delete_updates_primary_number(self):
         owner = get_user_model().objects.create_superuser("flow-delete-admin", password="safe-password-123")
         contract = Contract.objects.create(contract_number="FLOW-DELETE-1", salesperson=owner, oa_number="240074")
@@ -927,6 +957,12 @@ class DashboardFilterTests(TestCase):
         self.assertEqual(home.context["rmb_total"], "2,100.00")
         self.assertEqual(home.context["received_same_rmb"], "211.00")
         self.assertEqual(home.context["due_rmb"], "1,890.00")
+        usd_card = next(card for card in home.context["currency_cards"] if card["name"] == "美元")
+        self.assertEqual(usd_card["due"], "270.00")
+        self.assertEqual(usd_card["rate"], 10)
+        self.assertIn("detail_currency=", usd_card["due_url"])
+        currency_due = self.client.get(reverse("dashboard"), {"detail": "due", "detail_currency": "美元"})
+        self.assertEqual(currency_due.context["detail_count"], 2)
         self.assertEqual(home.context["due_unrated"], 0)
         due_detail = self.client.get(reverse("dashboard"), {"detail": "due"})
         self.assertEqual(due_detail.context["detail_count"], 2)

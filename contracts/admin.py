@@ -1,6 +1,9 @@
 from django.contrib import admin
 import hashlib
+import sqlite3
+from datetime import datetime
 from pathlib import Path
+from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.http import Http404, HttpResponseNotAllowed, JsonResponse
@@ -269,7 +272,46 @@ class ContractAdmin(admin.ModelAdmin):
             AuditEvent.objects.create(contract=obj, actor=request.user, action="合同修改" if change else "合同新建", detail=detail)
 
     def has_delete_permission(self, request, obj=None):
-        return False
+        if not request.user.is_active or not request.user.is_staff:
+            return False
+        manager = request.user.is_superuser or request.user.groups.filter(name="信息处理员").exists()
+        salesperson = request.user.groups.filter(name="业务员").exists()
+        if not (manager or salesperson):
+            return False
+        return obj is None or manager or obj.salesperson_id == request.user.pk
+
+    def get_deleted_objects(self, objs, request):
+        objects = list(objs)
+        if any(not self.has_delete_permission(request, obj) for obj in objects):
+            raise PermissionDenied
+        deleted, model_count, perms_needed, protected = super().get_deleted_objects(objects, request)
+        # Contract deletion explicitly includes its own dependent records.
+        # AuditEvent is otherwise read-only, including in its separate admin.
+        return deleted, model_count, set(), protected
+
+    def delete_model(self, request, obj):
+        if not self.has_delete_permission(request, obj):
+            raise PermissionDenied
+        database = settings.DATABASES["default"]
+        if database["ENGINE"] != "django.db.backends.sqlite3":
+            raise PermissionDenied("当前删除备份仅支持 SQLite，请联系管理员。")
+        source = Path(database["NAME"]).resolve()
+        if not source.is_file():
+            raise PermissionDenied("数据库文件不存在，已停止删除。")
+        destination_dir = Path(settings.BASE_DIR) / "data" / "backups"
+        destination_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+        destination = destination_dir / f"before-contract-delete-{obj.pk}-{datetime.now():%Y%m%d-%H%M%S-%f}.sqlite3"
+        try:
+            with sqlite3.connect(source) as original, sqlite3.connect(destination) as backup:
+                original.backup(backup)
+                result = backup.execute("PRAGMA integrity_check").fetchone()[0]
+            if result != "ok":
+                raise ValueError("备份完整性校验失败")
+            destination.chmod(0o600)
+        except Exception as exc:
+            destination.unlink(missing_ok=True)
+            raise PermissionDenied("备份失败，已停止删除，请联系管理员检查备份目录。") from exc
+        super().delete_model(request, obj)
 
 
 @admin.register(AuditEvent)
