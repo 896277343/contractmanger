@@ -811,16 +811,37 @@ class LoginTests(TestCase):
 
 
 class DashboardFilterTests(TestCase):
-    def test_missing_progress_is_excluded_from_due_total(self):
+    def test_completed_contract_due_tracks_receipts_instead_of_progress(self):
+        owner = get_user_model().objects.create_superuser("balance-admin", password="safe-password-123")
+        today = timezone.localdate()
+        contract = Contract.objects.create(contract_number="BALANCE-1", salesperson=owner, signed_on=today, currency="美元", amount=34330, progress="全部结束")
+        self.client.force_login(owner)
+        def due():
+            return self.client.get(reverse("dashboard")).context["due_rmb"]
+        self.assertEqual(due(), "240,310.00")
+        receipt = Receipt.objects.create(contract=contract, received_on=today, currency="USD", amount=10000)
+        self.assertEqual(due(), "170,310.00")
+        receipt.amount = 34330
+        receipt.save()
+        self.assertEqual(due(), "0.00")
+        receipt.amount = 35000
+        receipt.save()
+        self.assertEqual(due(), "0.00")
+        receipt.received_on = None
+        receipt.save()
+        page = self.client.get(reverse("dashboard"))
+        self.assertEqual(page.context["due_unrated"], 1)
+
+    def test_missing_progress_does_not_exclude_due_total(self):
         user = get_user_model().objects.create_superuser("due_admin", "due@example.com", "safe-password-123")
         Contract.objects.create(contract_number="DUE-1", salesperson=user, signed_on=timezone.localdate(), currency="美元", amount=100, progress="")
         self.client.force_login(user)
         page = self.client.get(reverse("dashboard"))
-        self.assertEqual(page.context["due_rmb"], "0.00")
-        self.assertEqual(page.context["due_unrated"], 1)
-        self.assertEqual(self.client.get(reverse("dashboard"), {"detail": "due"}).context["detail_count"], 0)
+        self.assertEqual(page.context["due_rmb"], "700.00")
+        self.assertEqual(page.context["due_unrated"], 0)
+        self.assertEqual(self.client.get(reverse("dashboard"), {"detail": "due"}).context["detail_count"], 1)
         unrated = self.client.get(reverse("dashboard"), {"detail": "due_unrated"})
-        self.assertEqual(unrated.context["detail_count"], 1)
+        self.assertEqual(unrated.context["detail_count"], 0)
         self.assertContains(unrated, "待收未计入合同")
 
     def test_operational_kpis_drill_down_to_matching_contracts(self):
@@ -832,7 +853,7 @@ class DashboardFilterTests(TestCase):
         Receipt.objects.create(contract=first, received_on=today, currency="美元", amount=30)
         Receipt.objects.create(contract=first, received_on=today, currency="欧元", amount=5)
         self.client.force_login(admin)
-        for mode, expected in {"all": 3, "paid": 1, "due": 0, "cross": 1, "overdue": 1, "invoiced": 1}.items():
+        for mode, expected in {"all": 3, "paid": 1, "due": 2, "cross": 1, "overdue": 1, "invoiced": 1}.items():
             response = self.client.get(reverse("dashboard"), {"detail": mode})
             self.assertEqual(response.context["detail_count"], expected, mode)
             self.assertTrue(response.context["detail_title"])
@@ -905,11 +926,11 @@ class DashboardFilterTests(TestCase):
         self.assertEqual(home.context["count"], 2)
         self.assertEqual(home.context["rmb_total"], "2,100.00")
         self.assertEqual(home.context["received_same_rmb"], "211.00")
-        self.assertEqual(home.context["due_rmb"], "350.00")
+        self.assertEqual(home.context["due_rmb"], "1,890.00")
         self.assertEqual(home.context["due_unrated"], 0)
         due_detail = self.client.get(reverse("dashboard"), {"detail": "due"})
-        self.assertEqual(due_detail.context["detail_count"], 1)
-        self.assertIn("执行进度 0.5", due_detail.context["contracts"][0].detail_value_display)
+        self.assertEqual(due_detail.context["detail_count"], 2)
+        self.assertIn("实际已收", due_detail.context["contracts"][0].detail_value_display)
         self.assertEqual(home.context["rate_counts"]["actual"], 0)
         self.assertEqual(home.context["rate_counts"]["estimated"], 2)
         self.assertContains(home, "alice")

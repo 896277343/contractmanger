@@ -43,6 +43,21 @@ def paid_fraction(value):
     return fraction if fraction.is_finite() and Decimal("0") <= fraction <= Decimal("1") else None
 
 
+def receipt_balance(contract):
+    """Return recorded same-currency payments, remaining balance, or a reason."""
+    if contract.amount is None or not contract.currency:
+        return Decimal(), None, "缺少合同金额或币种"
+    paid = Decimal()
+    currency = normalized_currency(contract.currency)
+    for receipt in contract.receipts.all():
+        if not receipt.received_on or receipt.amount is None or not receipt.currency:
+            return paid, None, "收款记录缺少日期、币种或金额，请补全后核对待收"
+        if normalized_currency(receipt.currency) != currency:
+            return paid, None, "存在跨币种收款，需核对抵扣金额，暂未计入待收"
+        paid += receipt.amount
+    return paid, max(contract.amount - paid, Decimal()), ""
+
+
 def link(params, **changes):
     values = {key: value for key, value in params.items() if value not in (None, "")}
     values.update(changes)
@@ -165,11 +180,10 @@ def build_dashboard(user, params):
     for cur in sorted(counts, key=lambda x: totals[x], reverse=True):
         cur_contracts = [c for c in selected if normalized_currency(c.currency) == cur]
         received = sum((r.amount for c in cur_contracts for r in c.receipts.all() if r.received_on and r.amount is not None and normalized_currency(r.currency) == cur), Decimal())
-        signed_total = sum((c.amount for c in cur_contracts if c.amount is not None), Decimal())
-        rated_contracts = [(c, paid_fraction(c.progress)) for c in cur_contracts if c.amount is not None]
-        rated_total = sum((c.amount for c, fraction in rated_contracts if fraction is not None), Decimal())
-        due = sum((c.amount * (Decimal("1") - fraction) for c, fraction in rated_contracts if fraction is not None), Decimal())
-        currency_cards.append({"name": cur, "total": money(totals[cur]), "count": len(counts[cur]), "received": money(received), "due": money(due), "due_unrated": sum(1 for _, fraction in rated_contracts if fraction is None), "rate": round(float((rated_total - due) / rated_total * 100)) if rated_total > 0 else None, "raw_total": totals[cur], "url": link(params, detail="currency", detail_value=cur, month="") + "#contract-list", "trend_url": link(params, currency=cur, month="", detail="", detail_value="")})
+        balances = [(c, receipt_balance(c)) for c in cur_contracts]
+        rated_total = sum((c.amount for c, (_, remaining, _) in balances if remaining is not None), Decimal())
+        due = sum((remaining for _, (_, remaining, _) in balances if remaining is not None), Decimal())
+        currency_cards.append({"name": cur, "total": money(totals[cur]), "count": len(counts[cur]), "received": money(received), "due": money(due), "due_unrated": sum(1 for _, (_, remaining, _) in balances if remaining is None), "rate": max(0, min(100, round(float((rated_total - due) / rated_total * 100)))) if rated_total > 0 else None, "raw_total": totals[cur], "url": link(params, detail="currency", detail_value=cur, month="") + "#contract-list", "trend_url": link(params, currency=cur, month="", detail="", detail_value="")})
     received_same_rmb = Decimal()
     due_rmb = Decimal()
     cross_currency_receipts = 0
@@ -203,18 +217,18 @@ def build_dashboard(user, params):
                 paid_details[c.pk] = f"{contract_currency} {money(paid_original)} → ¥{money(paid_converted)}；{same_count} 笔收款"
             if cross_lines:
                 cross_details[c.pk] = f"{len(cross_lines)} 笔：" + "; ".join(cross_lines)
-            if c.amount is not None:
-                fraction = paid_fraction(c.progress)
-                if fraction is None:
-                    due_unrated += 1
-                    due_unrated_details[c.pk] = f"执行进度 {c.progress or '未填写'}；合同金额 {contract_currency} {money(c.amount)}，未计入待收"
+            paid, remaining, reason = receipt_balance(c)
+            if remaining is not None:
+                due_value, _, _ = conversion(remaining, contract_currency, contract_rate=None)
+                if due_value is None:
+                    reason = "合同币种无法换算人民币"
                 else:
-                    remaining = c.amount * (Decimal("1") - fraction)
-                    due_value, _, _ = conversion(remaining, contract_currency, contract_rate=None)
-                    if due_value is not None:
-                        due_rmb += due_value
-                        if remaining > 0:
-                            due_details[c.pk] = f"执行进度 {c.progress}（已收 {money(fraction * 100)}%）；{contract_currency} {money(remaining)} → ¥{money(due_value)}"
+                    due_rmb += due_value
+                    if remaining > 0:
+                        due_details[c.pk] = f"合同金额 {contract_currency} {money(c.amount)} − 实际已收 {money(paid)}；待收 {money(remaining)} → ¥{money(due_value)}"
+            if reason:
+                due_unrated += 1
+                due_unrated_details[c.pk] = reason
     chart_currency = params.get("currency", "usd_all")
     if chart_currency not in counts and chart_currency != "usd_all":
         chart_currency = "usd_all"
