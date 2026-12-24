@@ -27,6 +27,10 @@ def customer_key(name):
     return " ".join(name.split()).casefold()
 
 
+def can_manage_line_rows(user):
+    return user.is_superuser or user.groups.filter(name="信息处理员").exists()
+
+
 def field_changes(instance, fields, old=None):
     changes = []
     for name in fields:
@@ -52,6 +56,15 @@ class LineInline(admin.TabularInline):
     fields = ("position", "product_name", "product_category", "product_subcategory", "model", "supplier", "purchase_price", "quantity", "unit", "sale_price", "line_amount", "notes", "delete_now")
     readonly_fields = ("delete_now",)
     can_delete = False
+
+    def has_add_permission(self, request, obj=None):
+        return can_manage_line_rows(request.user) and super().has_add_permission(request, obj)
+
+    def get_fields(self, request, obj=None):
+        fields = list(super().get_fields(request, obj))
+        if not can_manage_line_rows(request.user):
+            fields.remove("delete_now")
+        return fields
 
     @admin.display(description="操作")
     def delete_now(self, obj):
@@ -188,6 +201,8 @@ class ContractAdmin(admin.ModelAdmin):
         model = {"line": LineItem, "material": Material, "flow": OAFlow}.get(kind)
         if model is None:
             raise Http404("未知明细类型")
+        if kind == "line" and not can_manage_line_rows(request.user):
+            raise PermissionDenied
         contract = Contract.objects.filter(pk=contract_id).first()
         if contract is None:
             raise Http404("合同不存在")
@@ -226,6 +241,9 @@ class ContractAdmin(admin.ModelAdmin):
 
     def save_formset(self, request, form, formset, change):
         model = formset.model
+        if model is LineItem and not can_manage_line_rows(request.user):
+            if any(row.has_changed() and (not row.instance.pk or row.cleaned_data.get("DELETE")) for row in formset.forms):
+                raise PermissionDenied("业务员只能编辑已有产品行，新增或删除请联系管理员。")
         changes = []
         for row_form in formset.forms:
             if not row_form.is_valid() or not row_form.has_changed():
