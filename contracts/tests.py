@@ -22,7 +22,7 @@ from .models import AuditEvent, Contract, CustomerProfile, LineItem, Material, O
 from .admin import ContractAdmin, OAFlowInline, ReceiptInline, ShipmentInline, AuditEventInline, LineInline
 from .forms import ContractAdminForm, LineItemAdminForm, MaterialAdminForm, OutboundItemAdminForm, ReceiptAdminForm, ShipmentAdminForm, three_months_after
 from .currency import conversion
-from .parser import parse_oa
+from .parser import parse_oa, extract_oa_documents
 from .excel_import import flow_numbers, parse_workbook
 from .workflow_import import contract_candidates, parse_workflow_xls
 from .oa_client import describe_oa_page, fetch_oa_html
@@ -368,6 +368,32 @@ class ImportTests(TestCase):
         self.assertEqual(Contract.objects.count(), 1)
         self.assertEqual(OAFlow.objects.count(), 1)
         self.assertEqual(contract.items.count(), 1)
+
+    @patch("contracts.views.backup_before_oa_batch", return_value=Path("before-batch.sqlite3"))
+    def test_batch_zip_previews_then_imports_valid_documents(self, backup):
+        archive = BytesIO()
+        with ZipFile(archive, "w") as zip_file:
+            zip_file.writestr("one/oa.html", SAMPLE)
+            zip_file.writestr("two/oa.html", SAMPLE.replace(b"ZY-001", b"ZY-002"))
+            zip_file.writestr("broken/oa.html", b"<html>not a contract</html>")
+            zip_file.writestr("one/files/attachment.html", b"<html>attachment</html>")
+        self.assertEqual(len(extract_oa_documents(archive.getvalue(), "batch.zip")), 3)
+        response = self.client.post(reverse("upload"), {"file": SimpleUploadedFile("batch.zip", archive.getvalue())})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["batch_preview"]["valid_count"], 2)
+        self.assertFalse(Contract.objects.exists())
+        backup.assert_not_called()
+        token = response.context["batch_preview"]["token"]
+        with patch("contracts.views.backup_before_oa_batch", side_effect=ValueError("backup failed")):
+            response = self.client.post(reverse("upload"), {"stage": "confirm_batch", "token": token, "confirmed": "yes"})
+        self.assertFalse(Contract.objects.exists())
+        response = self.client.post(reverse("upload"), {"stage": "confirm_batch", "token": token, "confirmed": "yes"})
+        self.assertEqual(response.context["batch_success"], 2)
+        self.assertEqual(Contract.objects.count(), 2)
+        backup.assert_called_once()
+        self.assertEqual(len(response.context["batch_results"]), 3)
+        self.client.post(reverse("upload"), {"stage": "confirm_batch", "token": token, "confirmed": "yes"})
+        self.assertEqual(Contract.objects.count(), 2)
 
     def test_oa_subtotal_is_not_imported_as_product_and_old_ghost_is_removed(self):
         html = SAMPLE.replace(

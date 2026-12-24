@@ -1,5 +1,6 @@
 import json
 import hashlib
+import secrets
 from decimal import Decimal, InvalidOperation
 from datetime import date
 from io import BytesIO
@@ -20,7 +21,8 @@ from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 from django.views.decorators.debug import sensitive_post_parameters
 from .models import AuditEvent, Contract, LineItem, Material, OAFlow, OutboundItem, Receipt, Shipment, is_oa_subtotal_line
-from .parser import extract_oa_html, parse_oa, usable_contract_number
+from .parser import extract_oa_html, extract_oa_documents, parse_oa, usable_contract_number
+from .database_backup import backup_before_oa_batch
 from .excel_import import parse_workbook
 from .workflow_import import parse_workflow_xls
 from .oa_client import describe_oa_page, fetch_oa_html
@@ -351,13 +353,55 @@ def update_log(request):
 @login_required
 @require_http_methods(["GET", "POST"])
 def upload(request):
+    if request.method == "POST" and request.POST.get("stage") == "confirm_batch":
+        preview = request.session.get("oa_batch_preview")
+        if not preview or request.POST.get("token") != preview["token"]:
+            messages.error(request, "批量预览已失效，请重新上传")
+            return redirect("upload")
+        if request.POST.get("confirmed") != "yes":
+            return render(request, "contracts/upload.html", {"batch_preview": preview, "batch_error": "请先确认合同及业务员归属"})
+        try:
+            backup_path = backup_before_oa_batch()
+        except (ValueError, OSError) as exc:
+            return render(request, "contracts/upload.html", {"batch_preview": preview, "batch_error": str(exc)})
+        request.session.pop("oa_batch_preview", None)
+        results = []
+        for row in preview["rows"]:
+            result = {"filename": row["filename"], "contract_number": row.get("contract_number", "")}
+            if row.get("error"):
+                result["error"] = row["error"]
+            else:
+                try:
+                    contract, flows, materials, outbound, created, updated = save_oa_import(request, row["data"], row["filename"], "OA批量导入")
+                    result["message"] = f"已保存；新增流程 {flows}、物料 {materials}、出库 {outbound}；Line items 新增 {created}、更新 {updated}"
+                    result["url"] = reverse("admin:contracts_contract_change", args=(contract.pk,))
+                except (ValueError, IntegrityError, KeyError, TypeError) as exc:
+                    result["error"] = str(exc)
+            results.append(result)
+        return render(request, "contracts/upload.html", {"batch_results": results, "batch_success": sum("message" in row for row in results), "backup_name": backup_path.name})
     if request.method == "POST":
+        request.session.pop("oa_batch_preview", None)
         file = request.FILES.get("file")
         if not file or not file.name.lower().endswith((".html", ".htm", ".zip")) or file.size > 20 * 1024 * 1024:
             messages.error(request, "请选择不超过 20 MB 的 OA HTML 或 ZIP 文件")
             return redirect("upload")
         try:
-            data = parse_oa(extract_oa_html(file.read(), file.name))
+            documents = extract_oa_documents(file.read(), file.name)
+            if len(documents) > 1:
+                rows = []
+                for filename, content in documents:
+                    row = {"filename": filename}
+                    try:
+                        data = parse_oa(content)
+                        owner, existing = resolve_oa_owner(request.user, data["contract_number"], data["oa_signer"])
+                        row.update(data=data, contract_number=data["contract_number"], oa_number=data["oa_number"], owner=owner.get_full_name() or owner.username, existing=bool(existing), items_count=len(data["items"]), materials_count=len(data["materials"]))
+                    except (ValueError, UnicodeError) as exc:
+                        row["error"] = str(exc)
+                    rows.append(row)
+                preview = {"rows": rows, "token": secrets.token_urlsafe(24), "source_name": file.name, "valid_count": sum("data" in row for row in rows)}
+                request.session["oa_batch_preview"] = preview
+                return render(request, "contracts/upload.html", {"batch_preview": preview})
+            data = parse_oa(documents[0][1])
             contract, added, materials_added, outbound_added, lines_created, lines_updated = save_oa_import(request, data, file.name, "OA导入")
             messages.success(request, f"合同 {contract.contract_number} 已保存，新增 {added} 个 OA 流程、{materials_added} 条物料、{outbound_added} 条出库记录；Line items 新增 {lines_created} 行、更新 {lines_updated} 行")
             return redirect(reverse("dashboard") + "?" + urlencode({"q": contract.contract_number}))

@@ -10,8 +10,24 @@
 </div>
 <div class="card">
   <h2>上传 OA 导出文件</h2>
-  <p>可直接选择 OA 导出的 ZIP，也可选择 HTML。系统读取合同编号、流程开始日期、合同信息产品和供货物料；ZIP 中的附件文件夹不会导入。</p>
+  <p>支持单份 HTML 或包含多份 OA HTML 的 ZIP（每批最多 100 份，压缩文件不超过 20 MB）。批量 ZIP 会先预览，确认后备份数据库并逐份导入；附件文件夹不会导入。</p>
   <form method="post" enctype="multipart/form-data">{% csrf_token %}<input type="file" name="file" accept=".html,.htm,.zip" required> <button>导入合同</button></form>
   <p class="muted">合同信息按序号补充 Line items，OA 未提供的字段保留。请在合同管理中核对签订日期、国家、金额等字段。</p>
 </div>
+{% if batch_preview %}
+<div class="card">
+  <h2>批量导入预览</h2>
+  <p>{{ batch_preview.source_name }}：共 {{ batch_preview.rows|length }} 份，可导入 {{ batch_preview.valid_count }} 份。</p>
+  <p>已有合同按现有同步规则补充或更新，新合同按账号权限确定归属；Line items 按行号匹配，OA 非空值可能覆盖原值。请先核对。</p>
+  {% if batch_error %}<p role="alert" style="color:#b42318">{{ batch_error }}</p>{% endif %}
+  <div class="scroll"><table><thead><tr><th>文件</th><th>合同编号 / OA</th><th>业务员</th><th>产品 / 物料</th><th>处理方式</th></tr></thead><tbody>
+  {% for row in batch_preview.rows %}<tr><td>{{ row.filename }}</td><td>{{ row.contract_number|default:'—' }}<br>{{ row.oa_number|default:'—' }}</td><td>{{ row.owner|default:'—' }}</td><td>{{ row.items_count|default_if_none:'—' }} / {{ row.materials_count|default_if_none:'—' }}</td><td>{% if row.error %}<span style="color:#b42318">跳过：{{ row.error }}</span>{% elif row.existing %}补充已有合同{% else %}新建合同{% endif %}</td></tr>{% endfor %}
+  </tbody></table></div>
+  {% if batch_preview.valid_count %}<form method="post" style="margin-top:18px">{% csrf_token %}<input type="hidden" name="stage" value="confirm_batch"><input type="hidden" name="token" value="{{ batch_preview.token }}"><p><label><input type="checkbox" name="confirmed" value="yes" required>我已核对合同及业务员归属，同意按上述规则导入</label></p><button>先备份并确认批量导入</button></form>{% endif %}
+</div>
+{% endif %}
+{% if batch_results %}
+<div class="card"><h2>批量导入结果</h2><p>共 {{ batch_results|length }} 份，成功 {{ batch_success }} 份。其余文件请根据提示纠正后重试；成功合同不会因其他文件失败而回滚。</p><p class="muted">数据库已备份并校验：{{ backup_name }}</p>
+<div class="scroll"><table><thead><tr><th>文件</th><th>合同编号</th><th>结果</th></tr></thead><tbody>{% for row in batch_results %}<tr><td>{{ row.filename }}</td><td>{% if row.url %}<a href="{{ row.url }}">{{ row.contract_number }}</a>{% else %}{{ row.contract_number|default:'—' }}{% endif %}</td><td>{% if row.error %}<span style="color:#b42318">未导入：{{ row.error }}</span>{% else %}{{ row.message }}{% endif %}</td></tr>{% endfor %}</tbody></table></div></div>
+{% endif %}
 {% endblock %}

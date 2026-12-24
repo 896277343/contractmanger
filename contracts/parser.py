@@ -11,8 +11,15 @@ def usable_contract_number(value):
 
 
 def extract_oa_html(content: bytes, filename: str) -> bytes:
+    documents = extract_oa_documents(content, filename)
+    if len(documents) != 1:
+        raise ValueError(f"ZIP 中应包含 1 份 OA HTML，当前找到 {len(documents)} 份")
+    return documents[0][1]
+
+
+def extract_oa_documents(content: bytes, filename: str):
     if filename.lower().endswith((".html", ".htm")):
-        return content
+        return [(filename, content)]
     if not filename.lower().endswith(".zip"):
         raise ValueError("请选择 OA HTML 或 ZIP 文件")
     try:
@@ -21,12 +28,23 @@ def extract_oa_html(content: bytes, filename: str) -> bytes:
             if len(members) > 500 or sum(member.file_size for member in members) > 50 * 1024 * 1024:
                 raise ValueError("ZIP 文件内容过大")
             candidates = [member for member in members if not member.is_dir() and member.filename.lower().endswith((".html", ".htm")) and "files" not in member.filename.replace("\\", "/").lower().split("/")[:-1]]
-            if len(candidates) != 1:
-                raise ValueError(f"ZIP 中应包含 1 份 OA HTML，当前找到 {len(candidates)} 份")
-            if candidates[0].file_size > 5 * 1024 * 1024:
-                raise ValueError("OA HTML 超过 5 MB")
-            with archive.open(candidates[0]) as source:
-                return source.read(5 * 1024 * 1024 + 1)
+            if not candidates:
+                raise ValueError("ZIP 中没有找到 OA HTML 文件")
+            if len(candidates) > 100:
+                raise ValueError("每批最多导入 100 份 OA HTML")
+            documents = []
+            for member in candidates:
+                if member.file_size > 5 * 1024 * 1024:
+                    raise ValueError("OA HTML 超过 5 MB")
+                name = member.filename
+                if not member.flag_bits & 0x800:
+                    try:
+                        name = name.encode("cp437").decode("gb18030")
+                    except (UnicodeError, LookupError):
+                        pass
+                with archive.open(member) as source:
+                    documents.append((name, source.read(5 * 1024 * 1024 + 1)))
+            return documents
     except (BadZipFile, RuntimeError) as exc:
         raise ValueError("无法读取 ZIP 文件") from exc
 
